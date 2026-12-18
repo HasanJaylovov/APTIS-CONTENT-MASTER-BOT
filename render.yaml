@@ -1,0 +1,29 @@
+services:
+  - type: worker
+    name: aptis-content-master-bot
+    runtime: python
+    plan: starter
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app
+    disk:
+      name: aptis-content-master-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_USER_IDS
+        sync: false
+      - key: CHANNEL_ID
+        value: "@APTIS_FOR_TEACHERSS"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        value: "https://api.openai.com/v1"
+      - key: OPENAI_MODEL
+        value: "gpt-4.1-mini"
+      - key: TIMEZONE
+        value: "Asia/Tashkent"
+      - key: DATABASE_PATH
+        value: "/var/data/aptis_content_bot.sqlite3"
