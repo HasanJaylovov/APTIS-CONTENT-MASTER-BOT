@@ -10,7 +10,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - HTML mock drafts cannot be edited as plain text; regenerate a mock or reject it.
 - Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
 - Scheduled vocabulary drafts go to administrators for approval; they are never auto-published.
-- Self-contained interactive HTML mocks for Reading, Writing, Speaking, Grammar, and Vocabulary.
+- Self-contained interactive HTML mocks for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
 - Approved HTML mocks are uploaded to the Telegram channel as downloadable .html files.
 
 ## Bot commands
@@ -21,7 +21,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - `/schedule_off` — disable automatic drafts.
 - `/pending` — list the latest pending drafts after a bot restart or missed notification.
 - `/review DRAFT_ID` — reopen a pending draft and its approval controls.
-- `/cancel` — cancel an active text-draft edit.
+- `/cancel` — cancel an active text-draft edit or Listening MP3 upload.
 
 ## HTML mock features
 - Reading: passage, multiple-choice questions, timer, answer checking, explanations and score.
@@ -52,6 +52,6 @@ Generated material is original educational practice inspired by publicly known A
 For production use, mount persistent storage or use a managed database. SQLite stored on an ephemeral instance filesystem can be lost during redeploy. The scheduler runs inside the bot process, so use exactly one worker instance unless a distributed scheduler/lock is added. Render deployment and any paid resources require separate explicit approval; none are created by this repository work. Aptis Master production is not modified.
 
 ## Remaining work
-- Admin MP3 upload and self-contained Listening HTML mock builder (17 questions; MP3 embedded as a data URI, no external audio hosting required).
+- Admin MP3 upload and self-contained Listening HTML mock builder are implemented; runtime verification with a real Telegram upload remains pending.
 - Automated tests and runtime verification with Telegram/API credentials.
 - Admin web panel, richer per-post scheduling controls, and persistent FSM state for edits in progress.
