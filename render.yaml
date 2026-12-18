@@ -17,12 +17,12 @@ services:
         sync: false
       - key: CHANNEL_ID
         value: "@APTIS_FOR_TEACHERSS"
-      - key: OPENAI_API_KEY
+      - key: GROQ_API_KEY
         sync: false
       - key: OPENAI_BASE_URL
-        value: "https://api.openai.com/v1"
+        value: "https://api.groq.com/openai/v1"
       - key: OPENAI_MODEL
-        value: "gpt-4.1-mini"
+        value: "openai/gpt-oss-20b"
       - key: TIMEZONE
         value: "Asia/Tashkent"
       - key: DATABASE_PATH
