@@ -78,14 +78,14 @@ async def generate_draft(kind: str) -> str:
             "'**1.** question text', followed by exactly four options on separate lines as "
             "'A) option', 'B) option', 'C) option', and 'D) option'. "
             "After all questions, add a clearly marked heading exactly '### 🔑 Answer Key (admin only)' "
-            "and list answers as '1. B' on separate lines. Do not put answers or explanations in the public quiz section."
+            "and list answers as '1. B — concise explanation' on separate lines. Give a brief, accurate explanation for every correct answer. Do not put answers or explanations in the public quiz section."
         ),
         "reading": (
             "Create an original C1 Aptis-style Reading post with a 250-350 word passage and exactly 8 "
             "multiple-choice comprehension questions. Use the exact heading '### 📝 Practice Quiz'. "
             "Format every question as '**1.** question' and four options as 'A) ...' through 'D) ...', "
             "each on its own line. Finish with the exact heading '### 🔑 Answer Key (admin only)' "
-            "and answers such as '1. C'. Keep all answers out of the quiz section. Add useful emojis and clear headings."
+            "and answers such as '1. C — concise explanation'. Give a brief explanation for every correct answer. Keep all answers out of the quiz section. Add useful emojis and clear headings."
         ),
         "writing": "Create an original Aptis-style Writing practice set with task prompts, timing guidance, assessment criteria and C1 model responses.",
         "speaking": "Create an original Aptis-style Speaking practice set with prompts, preparation/response timing guidance and C1 sample responses.",
