@@ -110,7 +110,7 @@ async def start(message: Message, state: FSMContext):
         "Daily SMM schedule (automatic):\n"
         "08:00 Vocabulary • 11:00 Grammar • 14:00 Reading\n"
         "17:00 Speaking • 20:30 APTIS Mock Test\n"
-        f"Timezone: {settings.timezone}. Every draft requires your approval."
+        f"Timezone: {settings.timezone}. Scheduled posts publish automatically to {settings.channel_id}; manual drafts still require approval."
     )
 
 @dp.message(Command("pending"))
