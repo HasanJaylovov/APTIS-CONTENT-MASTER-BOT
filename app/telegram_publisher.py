@@ -6,7 +6,7 @@ CHANNEL_URL = "https://t.me/APTIS_FOR_TEACHERSS"
 
 QUESTION_START = re.compile(r"^\s*(?:\*\*)?(\d{1,2})[.)](?:\*\*)?\s*(.*)$")
 OPTION_LINE = re.compile(r"^\s*(?:\*\*)?([A-D])\s*[).]\s*(.+?)\s*$", re.IGNORECASE)
-ANSWER_LINE = re.compile(r"^\s*(\d{1,2})\s*[).:-]\s*([A-D])\b", re.IGNORECASE)
+ANSWER_LINE = re.compile(r"^\s*(\d{1,2})\s*[).:-]\s*([A-D])\b\s*(?:[-—:]\s*(.*))?$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -51,11 +51,14 @@ def parse_quiz_content(content: str) -> tuple[str, list[QuizQuestion]]:
     quiz_lines = lines[start + 1:answer_key_start]
     answer_lines = lines[answer_key_start + 1:]
 
-    answers: dict[int, int] = {}
+    answers: dict[int, tuple[int, str]] = {}
     for line in answer_lines:
         match = ANSWER_LINE.match(_plain(line))
         if match:
-            answers[int(match.group(1))] = ord(match.group(2).upper()) - ord("A")
+            answers[int(match.group(1))] = (
+                ord(match.group(2).upper()) - ord("A"),
+                (match.group(3) or "").strip(),
+            )
 
     blocks: list[dict] = []
     current: dict | None = None
@@ -87,7 +90,7 @@ def parse_quiz_content(content: str) -> tuple[str, list[QuizQuestion]]:
             raise ValueError(f"Answer key is missing question {number}.")
         if not 2 <= len(options) <= 10:
             raise ValueError(f"Question {number} must have between 2 and 10 options.")
-        answer = answers[number]
+        answer, explanation = answers[number]
         if answer >= len(options):
             raise ValueError(f"Answer key for question {number} is out of range.")
         question = _plain(" ".join(block["question_parts"]))
