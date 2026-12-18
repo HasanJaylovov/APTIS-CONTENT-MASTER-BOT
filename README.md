@@ -57,7 +57,7 @@ Add these variables:
 - `CHANNEL_ID`: `@APTIS_FOR_TEACHERSS`.
 - `GEMINI_MODEL`: `gemini-3.8-flash` (optional; this is already the application default).
 
-The workflow is `.github/workflows/bot-scheduler.yml`. It can also be started manually from **Actions → APTIS Content Bot — scheduled runner → Run workflow**.
+The workflow is `.github/workflows/bot-scheduler.yml`. GitHub only activates scheduled workflows from the repository's default branch. This feature branch is still in Draft PR #1, so scheduled execution will not start until you explicitly approve merging it into `main`. After the merge, it can be started manually from **Actions → APTIS Content Bot — scheduled runner → Run workflow**.
 
 ## Local setup
 
