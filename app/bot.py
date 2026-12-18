@@ -43,16 +43,25 @@ async def send_long_message(bot: Bot, chat_id: int | str, content: str) -> None:
     for chunk_start in range(0, max(len(content), 1), 3900):
         await bot.send_message(chat_id=chat_id, text=content[chunk_start:chunk_start + 3900])
 
-async def create_and_notify_vocabulary(bot: Bot) -> None:
-    content = await generate_draft("vocabulary")
+DEFAULT_DAILY_CONTENT_SCHEDULE = [
+    ("08:00", "vocabulary", "C1 Vocabulary"),
+    ("11:00", "grammar", "Grammar Quiz"),
+    ("14:00", "reading", "Reading Practice"),
+    ("17:00", "speaking", "Speaking Tips"),
+    ("20:30", "vocabulary_mock", "APTIS Mock Test"),
+]
+
+
+async def create_and_notify_scheduled_content(bot: Bot, kind: str, label: str) -> None:
+    content = await generate_draft(kind)
     draft_id = uuid.uuid4().hex[:12]
-    await create_draft(draft_id, "vocabulary", content)
+    await create_draft(draft_id, kind, content)
     preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
     for admin_id in settings.admins:
         await bot.send_message(
             admin_id,
-            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\nID: {draft_id}\n\n{preview}\n\n"
-            "Scheduled content is not published until you approve it.",
+            f"🗓 SCHEDULED CONTENT — {label.upper()}\nID: {draft_id}\n\n{preview}\n\n"
+            "This post will not be published until you approve it.",
             reply_markup=review_keyboard(draft_id),
         )
 
@@ -387,25 +396,25 @@ async def reject_draft(callback: CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer("Draft rejected.")
 
-async def _run_due_vocabulary_jobs(bot: Bot) -> None:
-    schedule = await get_setting("vocabulary_schedule")
-    if not schedule:
-        return
+async def _run_due_content_jobs(bot: Bot) -> None:
     now = datetime.now(ZoneInfo(settings.timezone))
     today = now.date().isoformat()
-    for value in schedule.split(",")[:2]:
+
+    # GitHub Actions runs every 15 minutes. A 60-minute grace window
+    # tolerates delayed runners; the Neon runtime key prevents duplicates.
+    for value, kind, label in DEFAULT_DAILY_CONTENT_SCHEDULE:
         try:
             hour, minute = map(int, value.split(":"))
             scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         except (ValueError, TypeError):
             continue
-        # Runs every 15 minutes during the configured daytime window.
-        # Only run a batch within 20 minutes of its scheduled time.
-        if scheduled <= now and (now - scheduled).total_seconds() <= 20 * 60:
-            key = f"vocabulary:{today}:{value}"
+
+        age_seconds = (now - scheduled).total_seconds()
+        if 0 <= age_seconds <= 60 * 60:
+            key = f"daily_content:{today}:{value}:{kind}"
             if await get_runtime(key):
                 continue
-            await create_and_notify_vocabulary(bot)
+            await create_and_notify_scheduled_content(bot, kind, label)
             await set_runtime(key, "done")
 
 
@@ -427,7 +436,7 @@ async def run():
             offset = update.update_id
             await set_runtime("telegram_update_offset", str(offset))
 
-        await _run_due_vocabulary_jobs(bot)
+        await _run_due_content_jobs(bot)
     finally:
         await bot.session.close()
         await close_db()
