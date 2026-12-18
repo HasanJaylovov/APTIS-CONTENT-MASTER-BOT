@@ -43,18 +43,59 @@ async def send_long_message(bot: Bot, chat_id: int | str, content: str) -> None:
     for chunk_start in range(0, max(len(content), 1), 3900):
         await bot.send_message(chat_id=chat_id, text=content[chunk_start:chunk_start + 3900])
 
-async def create_and_notify_vocabulary(bot: Bot) -> None:
-    content = await generate_draft("vocabulary")
+DEFAULT_DAILY_CONTENT_SCHEDULE = [
+    ("08:00", "vocabulary", "C1 Vocabulary"),
+    ("11:00", "grammar", "Grammar Quiz"),
+    ("14:00", "reading", "Reading Practice"),
+    ("17:00", "speaking", "Speaking Tips"),
+    ("20:30", "vocabulary_mock", "APTIS Mock Test"),
+]
+
+
+async def create_and_notify_scheduled_content(bot: Bot, kind: str, label: str) -> None:
+    content = await generate_draft(kind)
     draft_id = uuid.uuid4().hex[:12]
-    await create_draft(draft_id, "vocabulary", content)
-    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
+    await create_draft(draft_id, kind, content)
+    if not await set_draft_status(draft_id, "pending", "publishing"):
+        raise RuntimeError(f"Could not lock scheduled draft {draft_id} for publishing.")
+
+    try:
+        if kind in {"vocabulary", "reading", "grammar", "vocabulary_mock"}:
+            quiz_count = await publish_quiz_post(bot, settings.channel_id, content)
+            publish_summary = f"Post + {quiz_count} Telegram quiz questions"
+        else:
+            await send_long_message(bot, settings.channel_id, content)
+            publish_summary = "Text post"
+        await set_draft_status(draft_id, "publishing", "published")
+    except PartialTelegramPublishError as exc:
+        await set_draft_status(draft_id, "publishing", "partial")
+        for admin_id in settings.admins:
+            try:
+                await bot.send_message(
+                    admin_id,
+                    f"⚠️ PARTIAL AUTO-PUBLISH — {label.upper()}\nDraft: {draft_id}\n"
+                    f"{exc.sent_count} Telegram message(s) were sent before an error. "
+                    "The draft is locked to prevent duplicate retries. Check the test channel.",
+                )
+            except Exception:
+                pass
+        raise
+    except Exception:
+        await set_draft_status(draft_id, "publishing", "failed")
+        raise
+
+    preview = content if len(content) <= 2500 else content[:2500] + "\n\n[Preview shortened.]"
     for admin_id in settings.admins:
-        await bot.send_message(
-            admin_id,
-            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\nID: {draft_id}\n\n{preview}\n\n"
-            "Scheduled content is not published until you approve it.",
-            reply_markup=review_keyboard(draft_id),
-        )
+        try:
+            await bot.send_message(
+                admin_id,
+                f"✅ AUTO-PUBLISHED — {label.upper()}\nDraft: {draft_id}\n"
+                f"Channel: {settings.channel_id}\nResult: {publish_summary}\n\n{preview}",
+            )
+        except Exception:
+            # Channel publication is already complete; an admin-notification
+            # failure must not cause the scheduled slot to be published twice.
+            pass
 
 @dp.message(Command("start"))
 async def start(message: Message, state: FSMContext):
@@ -62,48 +103,15 @@ async def start(message: Message, state: FSMContext):
     if not message.from_user or not is_admin(message.from_user.id):
         await message.answer("APTIS Content Master Bot. Draft review is restricted to administrators.")
         return
-    current = await get_setting("vocabulary_schedule")
-    schedule_text = ", ".join(current.split(",")) if current else "not configured"
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
         "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
         "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/mock listening (then upload the MP3)\n/pending\n/review DRAFT_ID\n\n"
-        "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
-        "/schedule_off — disable automatic drafts\n"
-        f"Current schedule: {schedule_text} ({settings.timezone})."
+        "Daily SMM schedule (automatic):\n"
+        "08:00 Vocabulary • 11:00 Grammar • 14:00 Reading\n"
+        "17:00 Speaking • 20:30 APTIS Mock Test\n"
+        f"Timezone: {settings.timezone}. Scheduled posts publish automatically to {settings.channel_id}; manual drafts still require approval."
     )
-
-@dp.message(Command("schedule"))
-async def configure_schedule(message: Message):
-    if not message.from_user or not is_admin(message.from_user.id):
-        return
-    parts = (message.text or "").split()
-    if len(parts) != 3:
-        await message.answer("Format: /schedule HH:MM HH:MM (24-hour local time)")
-        return
-    times = parts[1:]
-    try:
-        parsed = [datetime.strptime(value, "%H:%M") for value in times]
-    except ValueError:
-        await message.answer("Time format is invalid. Example: /schedule 09:00 18:00")
-        return
-    if times[0] == times[1]:
-        await message.answer("Choose two different times.")
-        return
-    times = [value.strftime("%H:%M") for value in parsed]
-    await set_setting("vocabulary_schedule", ",".join(times))
-    await message.answer(
-        f"✅ Two daily C1 vocabulary drafts scheduled at {times[0]} and {times[1]} "
-        f"({settings.timezone}). Each draft goes to admins for approval first."
-    )
-
-@dp.message(Command("schedule_off"))
-async def disable_schedule(message: Message):
-    if not message.from_user or not is_admin(message.from_user.id):
-        return
-    await set_setting("vocabulary_schedule", "")
-    await message.answer("Automatic vocabulary drafts disabled.")
-
 
 @dp.message(Command("pending"))
 async def list_pending_handler(message: Message):
@@ -387,25 +395,25 @@ async def reject_draft(callback: CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer("Draft rejected.")
 
-async def _run_due_vocabulary_jobs(bot: Bot) -> None:
-    schedule = await get_setting("vocabulary_schedule")
-    if not schedule:
-        return
+async def _run_due_content_jobs(bot: Bot) -> None:
     now = datetime.now(ZoneInfo(settings.timezone))
     today = now.date().isoformat()
-    for value in schedule.split(",")[:2]:
+
+    # GitHub Actions runs every 15 minutes. A 60-minute grace window
+    # tolerates delayed runners; the Neon runtime key prevents duplicates.
+    for value, kind, label in DEFAULT_DAILY_CONTENT_SCHEDULE:
         try:
             hour, minute = map(int, value.split(":"))
             scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         except (ValueError, TypeError):
             continue
-        # Runs every 15 minutes during the configured daytime window.
-        # Only run a batch within 20 minutes of its scheduled time.
-        if scheduled <= now and (now - scheduled).total_seconds() <= 20 * 60:
-            key = f"vocabulary:{today}:{value}"
+
+        age_seconds = (now - scheduled).total_seconds()
+        if 0 <= age_seconds <= 60 * 60:
+            key = f"daily_content:{today}:{value}:{kind}"
             if await get_runtime(key):
                 continue
-            await create_and_notify_vocabulary(bot)
+            await create_and_notify_scheduled_content(bot, kind, label)
             await set_runtime(key, "done")
 
 
@@ -427,7 +435,7 @@ async def run():
             offset = update.update_id
             await set_runtime("telegram_update_offset", str(offset))
 
-        await _run_due_vocabulary_jobs(bot)
+        await _run_due_content_jobs(bot)
     finally:
         await bot.session.close()
         await close_db()
