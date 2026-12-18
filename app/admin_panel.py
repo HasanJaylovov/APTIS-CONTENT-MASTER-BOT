@@ -135,11 +135,15 @@ async def dashboard(
         created = e(draft["created_at"])
         controls = ""
         if draft["status"] == "pending":
+            download_action = (
+                f'<a class="button secondary" href="/admin/drafts/{draft_id}/download">Download HTML</a>'
+                if draft["kind"].startswith("mock_") else ""
+            )
             controls = f"""
 <div class="actions">
 <form method="post" action="/admin/drafts/{draft_id}/approve"><input type="hidden" name="csrf" value="{token}"><button type="submit">Approve &amp; publish</button></form>
 <form method="post" action="/admin/drafts/{draft_id}/reject"><input type="hidden" name="csrf" value="{token}"><button class="danger" type="submit">Reject</button></form>
-<a class="button secondary" href="/admin/drafts/{draft_id}/download">Download HTML</a>
+{download_action}
 </div>"""
             if not draft["kind"].startswith("mock_"):
                 controls += f"""
