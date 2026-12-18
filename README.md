@@ -6,16 +6,16 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - Admin-only draft generation and review.
 - Persistent SQLite draft storage (pending, publishing, published, rejected).
 - Approve, reject, and edit controls; edited drafts return to pending review.
+- Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
+- Scheduled drafts are sent to administrators for approval; they are never auto-published.
 - Telegram-safe plain-text publishing split into messages below the platform limit.
 - Original Aptis-style practice material; never represented as official, leaked, or guaranteed exam content.
 
-## Available draft commands
-- `/draft vocabulary` — six C1 words, Uzbek translations, examples, collocations, and quiz.
-- `/draft reading`
-- `/draft writing`
-- `/draft speaking`
-- `/draft grammar`
-- `/draft vocabulary_mock`
+## Available bot commands
+- `/draft vocabulary`, `/draft reading`, `/draft writing`, `/draft speaking`, `/draft grammar`, `/draft vocabulary_mock`
+- `/schedule 09:00 18:00` — example only; choose your preferred two times. Uses `Asia/Tashkent` by default.
+- `/schedule_off` — disables automatic vocabulary drafts.
+- `/cancel` — cancels an active draft edit.
 
 ## Setup
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
@@ -32,8 +32,8 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
 - `DATABASE_PATH`: SQLite file path; defaults to `data/aptis_content_bot.sqlite3`.
 
-## Important
+## Content integrity
 Generated material is original educational practice inspired by publicly known Aptis task formats. It is not official Aptis content and is not copied from real exam papers. Nothing is published without an explicit administrator approval action.
 
 ## Not yet implemented
-Automated two-batch-per-day vocabulary scheduling, configurable admin schedule UI, HTML mock builders/downloads, and production deployment. These remain separate implementation steps. No Render resources are created by this repository setup; deployment requires separate explicit approval.
+HTML mock builders/downloads, persistent FSM state for an edit in progress, and production deployment. Deployment and any paid hosting resources require separate explicit approval. For persistent storage in production, mount a persistent disk or use a managed database; the default SQLite file is local to the running instance.
