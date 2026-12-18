@@ -8,6 +8,7 @@ def _safe_json(value: Any) -> str:
 def build_mock_html(kind: str, payload: dict) -> str:
     titles = {
         "reading": "APTIS-STYLE READING MOCK",
+        "listening": "APTIS-STYLE LISTENING MOCK",
         "writing": "APTIS-STYLE WRITING MOCK",
         "speaking": "APTIS-STYLE SPEAKING MOCK",
         "grammar": "APTIS-STYLE GRAMMAR MOCK",
@@ -29,13 +30,13 @@ textarea{min-height:150px}label{display:block;margin:8px 0}.timer{font-size:22px
 footer{max-width:920px;margin:30px auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
 @media(max-width:600px){header{padding:20px}h1{font-size:20px}.card{padding:16px}}
 """
-    if kind in {"reading", "grammar", "vocabulary"}:
+    if kind in {"reading", "listening", "grammar", "vocabulary"}:
         script = """
 const data=MOCK_DATA;let seconds=Number(data.time_minutes||25)*60,remaining=seconds,interval=null;
 const timer=document.getElementById('timer');function showTime(){timer.textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0')}
 document.getElementById('start').onclick=()=>{if(interval)return;interval=setInterval(()=>{remaining=Math.max(0,remaining-1);showTime();if(!remaining){clearInterval(interval);interval=null}},1000)};
 document.getElementById('pause').onclick=()=>{clearInterval(interval);interval=null};document.getElementById('reset').onclick=()=>{clearInterval(interval);interval=null;remaining=seconds;showTime()};
-if(data.passage){const p=document.getElementById('passage');p.textContent=data.passage}
+if(data.passage){const p=document.getElementById('passage');if(p)p.textContent=data.passage}if(data.transcript){const t=document.getElementById('transcript');if(t)t.textContent=data.transcript}
 const root=document.getElementById('questions');data.questions.forEach((q,i)=>{const box=document.createElement('div');box.className='question';const p=document.createElement('p');p.textContent=(i+1)+'. '+q.question;box.append(p);q.options.forEach((o,j)=>{const lab=document.createElement('label');lab.className='option';const radio=document.createElement('input');radio.type='radio';radio.name='q'+i;radio.value=String(j);radio.style.width='auto';lab.append(radio,document.createTextNode(' '+o));box.append(lab)});root.append(box)});
 document.getElementById('check').onclick=()=>{let score=0;const review=document.getElementById('review');review.replaceChildren();data.questions.forEach((q,i)=>{const chosen=document.querySelector('input[name=q'+i+']:checked');const ok=chosen&&Number(chosen.value)===Number(q.answer);if(ok)score++;const p=document.createElement('p');p.textContent=(i+1)+'. '+(ok?'Correct':'Incorrect')+' — Answer: '+q.options[q.answer]+(q.explanation?' | '+q.explanation:'');review.append(p)});const total=document.createElement('h3');total.textContent='Your score: '+score+'/'+data.questions.length;review.prepend(total)};
 showTime();
@@ -46,6 +47,9 @@ showTime();
 """
         if kind != "reading":
             body = body.replace('<section class="card" id="passage-card"><h2>Reading text</h2><div id="passage"></div></section>', "")
+        if kind == "listening":
+            body = body.replace('<section class="card"><h2>Questions</h2>', '<section class="card"><h2>Listening audio</h2><p class="muted">Listen to the complete recording before answering. You can replay it as needed.</p><audio id="listening-audio" controls preload="metadata"></audio></section><section class="card"><h2>Questions</h2>')
+            body += '<section class="card"><h2>Audio transcript</h2><details><summary>Reveal transcript after completing the task</summary><p id="transcript"></p></details></section>'
         init = ""
     elif kind == "writing":
         script = """
@@ -78,3 +82,22 @@ stop.onclick=()=>{if(recorder&&recorder.state!=='inactive'){recorder.stop();reco
 """
         init = ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Original Aptis-style English practice mock"><title>{html.escape(title)}</title><style>{common}</style></head><body><header><h1>{html.escape(title)}</h1><p>Original practice material • Aptis Master × APTIS_FOR_TEACHERSS</p><small>Not an official Aptis examination paper.</small></header><main>{body}<section class="card"><h2>Study note</h2><p class="muted">This is original educational practice material. It is not an official or guaranteed exam paper.</p></section></main><footer>Prepared for learning and self-assessment.</footer><script>const MOCK_DATA={data};{init}{script}</script></body></html>"""
+
+
+def attach_listening_audio(html_content: str, audio_bytes: bytes, mime_type: str = "audio/mpeg") -> str:
+    """Embed an administrator-supplied MP3 in a self-contained Listening HTML file."""
+    import base64
+
+    if mime_type != "audio/mpeg":
+        raise ValueError("Listening audio must be an MP3 file (audio/mpeg).")
+    if not audio_bytes:
+        raise ValueError("The uploaded MP3 file is empty.")
+    marker = '<audio id="listening-audio" controls preload="metadata"></audio>'
+    if marker not in html_content:
+        raise ValueError("This HTML document is not a Listening mock.")
+    encoded = base64.b64encode(audio_bytes).decode("ascii")
+    replacement = (
+        '<audio id="listening-audio" controls preload="metadata" '
+        f'src="data:audio/mpeg;base64,{encoded}"></audio>'
+    )
+    return html_content.replace(marker, replacement, 1)
