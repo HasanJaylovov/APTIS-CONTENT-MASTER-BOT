@@ -23,8 +23,8 @@ C) found everywhere
 D) uncertain
 
 ### 🔑 Answer Key (admin only)
-1. B
-2. C
+1. B — Mitigate means reduce the severity.
+2. C — Ubiquitous means found everywhere.
 """
 
 
@@ -33,7 +33,9 @@ class TelegramPublisherTests(unittest.TestCase):
         public_post, questions = parse_quiz_content(SAMPLE)
         self.assertEqual(len(questions), 2)
         self.assertEqual(questions[0].answer, 1)
+        self.assertEqual(questions[0].explanation, "Mitigate means reduce the severity.")
         self.assertEqual(questions[1].answer, 2)
+        self.assertEqual(questions[1].explanation, "Ubiquitous means found everywhere.")
         self.assertIn("https://t.me/APTIS_FOR_TEACHERSS", public_post)
         self.assertNotIn("Answer Key", public_post)
         self.assertNotIn("Practice Quiz", public_post)
@@ -46,7 +48,7 @@ class TelegramPublisherTests(unittest.TestCase):
 
     def test_missing_answer_key_fails_closed(self):
         with self.assertRaises(ValueError):
-            parse_quiz_content("Post\n### Practice Quiz\n1. Question\nA) One\nB) Two")
+            parse_quiz_content("Post\\n### Practice Quiz\\n1. Question\\nA) One\\nB) Two")
 
 
 if __name__ == "__main__":
