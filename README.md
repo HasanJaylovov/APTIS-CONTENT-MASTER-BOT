@@ -1,6 +1,6 @@
 # APTIS Content Master Bot
 
-Telegram-first content generation and approval bot for the **APTIS_FOR_TEACHERSS** channel.
+Telegram-first content generation bot. Scheduled automatic publishing is currently routed to the test channel **@educationmarkazi**; the main channel is not targeted.
 
 ## How it runs without a paid always-on server
 
@@ -24,7 +24,7 @@ The repository workflow runs every 15 minutes throughout the day. Scheduled cont
 ## Content workflow
 
 - Five daily content drafts at 08:00, 11:00, 14:00, 17:00, and 20:30 Asia/Tashkent: C1 Vocabulary, Grammar Quiz, Reading Practice, Speaking Tips, and an APTIS-style Mock Test.
-- Each scheduled draft is sent to administrators for approval; no post is published automatically without approval.
+- Scheduled posts are published automatically to @educationmarkazi; the main channel @APTIS_FOR_TEACHERSS is not targeted.
 - Neon runtime keys prevent the same scheduled slot from generating duplicate drafts on later workflow runs.
 - Original Aptis-style practice material for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
 - Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
@@ -56,7 +56,7 @@ In repository **Settings → Secrets and variables → Actions**, add these secr
 
 Add these variables:
 
-- `CHANNEL_ID`: `@APTIS_FOR_TEACHERSS`.
+- Scheduled workflow currently sets `CHANNEL_ID` directly to `@educationmarkazi` for testing. Change it only after explicitly deciding to move to the main channel.
 - `GEMINI_MODEL`: `gemini-3.8-flash` (optional; this is already the application default).
 
 The workflow is `.github/workflows/bot-scheduler.yml`. GitHub only activates scheduled workflows from the repository's default branch. This feature branch is still in Draft PR #1, so scheduled execution will not start until you explicitly approve merging it into `main`. After the merge, it can be started manually from **Actions → APTIS Content Bot — scheduled runner → Run workflow**.
@@ -81,6 +81,6 @@ The workflow is `.github/workflows/bot-scheduler.yml`. GitHub only activates sch
 
 - Only IDs in `ADMIN_USER_IDS` can manage drafts.
 - Keep all tokens, API keys, and the database connection string in GitHub Actions secrets.
-- Telegram approval is required before channel publication.
+- Scheduled publishing is automatic to the test channel; manual drafts still require Telegram approval.
 - The initial live test must verify Telegram update processing, Gemini generation, review/edit/approve/reject, channel publication, and persistence across separate workflow runs.
 - No Render deployment is required. Do not use the existing Aptis Master or Teacher Hasan database projects for this bot.
