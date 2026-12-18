@@ -80,7 +80,7 @@ async def start(message: Message, state: FSMContext):
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
         "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
-        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n\n"
+        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/pending\n/review DRAFT_ID\n\n"
         "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
         "/schedule_off — disable automatic drafts\n"
         f"Current schedule: {schedule_text} ({settings.timezone})."
@@ -133,8 +133,8 @@ async def list_pending_handler(message: Message):
     lines = ["🗂 PENDING DRAFTS"]
     for item in drafts:
         lines.append(f"• {item['id']} — {item['kind']} — {item['created_at'][:16]}")
-    lines.append("\\nUse /review DRAFT_ID to reopen a draft for review.")
-    await message.answer("\\n".join(lines))
+    lines.append("\nUse /review DRAFT_ID to reopen a draft for review.")
+    await message.answer("\n".join(lines))
 
 @dp.message(Command("review"))
 async def review_existing_handler(message: Message):
@@ -154,13 +154,13 @@ async def review_existing_handler(message: Message):
         file = BufferedInputFile(draft["content"].encode("utf-8"), filename=f"aptis_{mock_type}_mock.html")
         await message.answer_document(
             document=file,
-            caption=f"🧩 PENDING MOCK — {mock_type.upper()}\\nID: {draft_id}",
+            caption=f"🧩 PENDING MOCK — {mock_type.upper()}\nID: {draft_id}",
             reply_markup=review_keyboard(draft_id, editable=False),
         )
     else:
-        preview = draft["content"] if len(draft["content"]) <= 3300 else draft["content"][:3300] + "\\n\\n[Preview shortened.]"
+        preview = draft["content"] if len(draft["content"]) <= 3300 else draft["content"][:3300] + "\n\n[Preview shortened.]"
         await message.answer(
-            f"📝 PENDING DRAFT — {draft['kind'].upper()}\\nID: {draft_id}\\n\\n{preview}",
+            f"📝 PENDING DRAFT — {draft['kind'].upper()}\nID: {draft_id}\n\n{preview}",
             reply_markup=review_keyboard(draft_id),
         )
 
