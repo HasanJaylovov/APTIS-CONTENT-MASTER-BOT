@@ -1,6 +1,6 @@
 # APTIS Content Master Bot
 
-Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master**.
+Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and Aptis-style learning materials.
 
 ## Telegram-first approval
 
@@ -16,9 +16,20 @@ Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **
 - Two daily C1 vocabulary drafts, each containing six items (12 vocabulary items per day).
 - Original Aptis-style practice material for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
 - Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
-- Content must not be described as official, leaked, or guaranteed exam content.
+- Content must not be described as official, reproduced, leaked, or guaranteed exam content.
 
-## AI provider (no OpenAI billing required)\n\nThe bot defaults to Groq's OpenAI-compatible API. Create a key at [Groq Console](https://console.groq.com/keys), then set `GROQ_API_KEY`. The free tier has model-specific quotas and is not unlimited; check your account's current limits. You can alternatively supply `OPENAI_API_KEY` and override the base URL/model if you intentionally use another compatible provider.\n\n## Local setup
+## AI provider: Google Gemini
+
+The bot uses Google's official **Google Gen AI Python SDK** and Gemini Developer API.
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Set `GEMINI_API_KEY` as an environment secret.
+3. The default model is `gemini-3.8-flash`; it can be changed with `GEMINI_MODEL`.
+4. Review current quotas and pricing in Google AI Studio before production use. Free-tier availability and limits depend on the model and account; usage is not unlimited.
+
+Mock generation requests JSON output from Gemini and validates the returned structure before building the HTML exam. Invalid JSON is retried once. A valid API key and available model quota are required for generation.
+
+## Local setup
 
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
 2. Add the bot to the target channel as an administrator with permission to post.
@@ -31,9 +42,8 @@ Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **
 - `TELEGRAM_BOT_TOKEN`: BotFather token. Keep it secret; never commit it.
 - `ADMIN_USER_IDS`: comma-separated numeric Telegram user IDs allowed to review drafts.
 - `CHANNEL_ID`: target channel username (for example `@APTIS_FOR_TEACHERSS`) or numeric chat ID.
-- `GROQ_API_KEY`: Groq API key (free tier available; subject to usage limits).
-- `OPENAI_MODEL`: defaults to `openai/gpt-oss-20b` on Groq.
-- `OPENAI_BASE_URL`: optional; defaults to Groq's OpenAI-compatible endpoint.
+- `GEMINI_API_KEY`: Gemini API key from Google AI Studio.
+- `GEMINI_MODEL`: Gemini model ID; defaults to `gemini-3.8-flash`.
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
 - `DATABASE_PATH`: defaults to `data/aptis_content_bot.sqlite3`.
 
@@ -43,7 +53,7 @@ The repository includes `render.yaml` for a persistent Python Background Worker 
 
 1. Connect the GitHub repository to Render and create a Blueprint using `render.yaml` on branch `feature/persistent-review-workflow`.
 2. Review the proposed worker and persistent disk plan before applying it. The worker uses the Starter plan; Render charges according to the current workspace pricing.
-3. Set `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, and `GROQ_API_KEY` as secret environment variables in Render. Do not paste secrets into GitHub or chat.
+3. Set `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, and `GEMINI_API_KEY` as secret environment variables in Render. Do not paste secrets into GitHub or chat.
 4. Confirm `CHANNEL_ID` is the intended channel and that the bot has channel-posting permission.
 5. Deploy and inspect worker logs. The bot should report successful Telegram polling; test draft generation and approval with an admin account before announcing production readiness.
 
@@ -66,7 +76,7 @@ Use `/schedule HH:MM HH:MM` in Telegram to configure two daily vocabulary draft 
 ## Security and operational notes
 
 - Only Telegram IDs listed in `ADMIN_USER_IDS` can manage drafts.
-- Keep the bot token and API key in Render secret environment variables.
+- Keep the Telegram bot token and Gemini API key in Render secret environment variables.
 - Never publish content without an explicit Telegram admin approval.
 - SQLite requires the persistent disk to remain attached to this single worker instance.
-- The first production deployment is not considered verified until Telegram polling, generation, draft review, publication, and restart persistence have all been tested.
+- The first production deployment is not considered verified until Telegram polling, Gemini generation, draft review, publication, and restart persistence have all been tested.
