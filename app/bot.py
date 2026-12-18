@@ -1,4 +1,5 @@
 import uuid
+from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -15,12 +16,16 @@ from app.database import (
     get_setting, set_setting, list_pending_drafts,
 )
 from app.generator import generate_draft, generate_mock_html
+from app.mock_builder import attach_listening_audio
 
 dp = Dispatcher()
 scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.timezone))
 
 class DraftEdit(StatesGroup):
     waiting_for_content = State()
+
+class ListeningUpload(StatesGroup):
+    waiting_for_audio = State()
 
 def is_admin(user_id: int) -> bool:
     return user_id in settings.admins
@@ -80,7 +85,7 @@ async def start(message: Message, state: FSMContext):
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
         "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
-        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/pending\n/review DRAFT_ID\n\n"
+        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/mock listening (then upload the MP3)\n/pending\n/review DRAFT_ID\n\n"
         "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
         "/schedule_off — disable automatic drafts\n"
         f"Current schedule: {schedule_text} ({settings.timezone})."
@@ -189,17 +194,29 @@ async def create_draft_handler(message: Message):
         await status.edit_text(f"Draft generation failed: {type(exc).__name__}: {exc}")
 
 @dp.message(Command("mock"))
-async def create_mock_handler(message: Message):
+async def create_mock_handler(message: Message, state: FSMContext):
     if not message.from_user or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split(maxsplit=1)
-    if len(parts) != 2 or parts[1].strip().lower() not in {"reading", "writing", "speaking", "grammar", "vocabulary"}:
-        await message.answer("Use: /mock reading | writing | speaking | grammar | vocabulary")
+    supported = {"reading", "writing", "speaking", "grammar", "vocabulary", "listening"}
+    if len(parts) != 2 or parts[1].strip().lower() not in supported:
+        await message.answer("Use: /mock reading | writing | speaking | grammar | vocabulary | listening")
         return
     kind = parts[1].strip().lower()
     status = await message.answer("⏳ Building your interactive HTML mock…")
     try:
         html_content = await generate_mock_html(kind)
+        if kind == "listening":
+            await state.set_state(ListeningUpload.waiting_for_audio)
+            await state.update_data(html_content=html_content)
+            await status.delete()
+            await message.answer(
+                "🎧 Listening questions are ready (17 questions). Now upload the matching MP3 "
+                "as an audio file or document. The MP3 will be embedded inside the HTML, so "
+                "students will not need an external audio link. Maximum file size: 14 MB. "
+                "Use /cancel to stop."
+            )
+            return
         draft_id = uuid.uuid4().hex[:12]
         await create_draft(draft_id, f"mock_{kind}", html_content)
         file = BufferedInputFile(
@@ -219,6 +236,70 @@ async def create_mock_handler(message: Message):
         await status.delete()
     except Exception as exc:
         await status.edit_text(f"Mock generation failed: {type(exc).__name__}: {exc}")
+
+@dp.message(Command("cancel"), ListeningUpload.waiting_for_audio)
+async def cancel_listening_upload(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer("Listening mock creation cancelled. No draft was saved.")
+
+@dp.message(ListeningUpload.waiting_for_audio)
+async def receive_listening_audio(message: Message, bot: Bot, state: FSMContext):
+    if not message.from_user or not is_admin(message.from_user.id):
+        await state.clear()
+        return
+
+    media = message.audio or message.document
+    if not media:
+        await message.answer("Please upload the matching MP3 as an audio file or document, or use /cancel.")
+        return
+    file_name = (getattr(media, "file_name", None) or "").lower()
+    mime_type = getattr(media, "mime_type", None)
+    if not (file_name.endswith(".mp3") or mime_type == "audio/mpeg"):
+        await message.answer("Only MP3 audio is accepted for this Listening mock. Please upload a .mp3 file.")
+        return
+    if mime_type not in (None, "audio/mpeg", "application/octet-stream"):
+        await message.answer("The file must be an MP3 audio file (audio/mpeg).")
+        return
+    if media.file_size and media.file_size > 14 * 1024 * 1024:
+        await message.answer("The MP3 is larger than 14 MB. Compress it and upload it again.")
+        return
+
+    status = await message.answer("⏳ Embedding MP3 audio into the self-contained HTML mock…")
+    try:
+        data = await state.get_data()
+        html_content = data.get("html_content")
+        if not html_content:
+            await state.clear()
+            await status.edit_text("Listening draft session expired. Please run /mock listening again.")
+            return
+        telegram_file = await bot.get_file(media.file_id)
+        if not telegram_file.file_path:
+            raise RuntimeError("Telegram did not return a downloadable file path.")
+        audio_buffer = BytesIO()
+        await bot.download_file(telegram_file.file_path, destination=audio_buffer)
+        html_content = attach_listening_audio(html_content, audio_buffer.getvalue(), "audio/mpeg")
+
+        draft_id = uuid.uuid4().hex[:12]
+        await create_draft(draft_id, "mock_listening", html_content)
+        html_file = BufferedInputFile(
+            html_content.encode("utf-8"),
+            filename="aptis_listening_mock.html",
+        )
+        await message.answer_document(
+            document=html_file,
+            caption=(
+                "🧩 ADMIN PREVIEW — LISTENING\n"
+                f"Draft ID: {draft_id}\n"
+                "The MP3 is embedded in this HTML file. Download and open it to test audio, "
+                "questions, timer and answer checking. It will be published only after approval."
+            ),
+            reply_markup=review_keyboard(draft_id, editable=False),
+        )
+        await state.clear()
+        await status.delete()
+    except Exception as exc:
+        await status.edit_text(f"Listening mock build failed: {type(exc).__name__}: {exc}")
+
 @dp.callback_query(F.data.startswith("edit:"))
 async def begin_edit(callback: CallbackQuery, state: FSMContext):
     if not callback.from_user or not is_admin(callback.from_user.id):
