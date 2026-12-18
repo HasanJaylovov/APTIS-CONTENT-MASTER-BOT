@@ -1,9 +1,13 @@
 import json
-from openai import AsyncOpenAI
+
+from google import genai
+from google.genai import types
+
 from app.config import settings
 from app.mock_builder import build_mock_html
 
-client = AsyncOpenAI(api_key=settings.llm_api_key, base_url=settings.openai_base_url)
+
+client = genai.Client(api_key=settings.gemini_api_key).aio if settings.gemini_api_key else None
 
 SYSTEM_PROMPT = """
 You are an expert Aptis ESOL practice-material author and English-language educator.
@@ -35,23 +39,33 @@ Create one original Aptis-style speaking task. Do not claim the prompt is offici
     "vocabulary": MCQ_PROMPT + " Focus on precise C1 vocabulary, collocations, word formation, register, and contextual meaning."
 }
 
+
 async def _complete(prompt: str, json_mode: bool = False) -> str:
-    kwargs = {}
-    if json_mode:
-        kwargs["response_format"] = {"type": "json_object"}
-    response = await client.chat.completions.create(
-        model=settings.openai_model,
+    if client is None:
+        raise RuntimeError(
+            "Gemini API key is missing. Set GEMINI_API_KEY in the environment."
+        )
+
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT,
         temperature=0.7,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ],
-        **kwargs,
+        max_output_tokens=8192,
+        response_mime_type="application/json" if json_mode else "text/plain",
     )
-    content = response.choices[0].message.content
-    if not content:
-        raise RuntimeError("The content model returned an empty draft.")
+    try:
+        response = await client.models.generate_content(
+            model=settings.gemini_model,
+            contents=prompt,
+            config=config,
+        )
+    except Exception as exc:
+        raise RuntimeError(f"Gemini API request failed: {exc}") from exc
+
+    content = response.text
+    if not content or not content.strip():
+        raise RuntimeError("Gemini returned an empty draft.")
     return content.strip()
+
 
 async def generate_draft(kind: str) -> str:
     prompts = {
@@ -71,14 +85,26 @@ async def generate_draft(kind: str) -> str:
         raise ValueError(f"Unsupported content type: {kind}")
     return await _complete(prompts[kind])
 
+
 async def generate_mock_html(kind: str) -> str:
     if kind not in MOCK_PROMPTS:
         raise ValueError(f"Unsupported mock type: {kind}")
-    raw = await _complete(MOCK_PROMPTS[kind], json_mode=True)
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("The model returned invalid mock JSON.") from exc
+
+    last_error = None
+    payload = None
+    for attempt in range(2):
+        raw = await _complete(MOCK_PROMPTS[kind], json_mode=True)
+        try:
+            payload = json.loads(raw)
+            break
+        except json.JSONDecodeError as exc:
+            last_error = exc
+            if attempt == 1:
+                raise RuntimeError("Gemini returned invalid mock JSON after retry.") from last_error
+
+    if not isinstance(payload, dict):
+        raise RuntimeError("Gemini returned an invalid mock structure.")
+
     if kind in {"reading", "listening", "grammar", "vocabulary"}:
         questions = payload.get("questions")
         minimum = 5 if kind == "reading" else 17 if kind == "listening" else 10
@@ -101,4 +127,5 @@ async def generate_mock_html(kind: str) -> str:
     elif kind == "speaking":
         if not all(isinstance(payload.get(key), str) and payload[key].strip() for key in ("prompt", "sample_answer")):
             raise RuntimeError("Speaking mock is missing its prompt or sample answer.")
+
     return build_mock_html(kind, payload)
