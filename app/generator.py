@@ -3,7 +3,7 @@ from openai import AsyncOpenAI
 from app.config import settings
 from app.mock_builder import build_mock_html
 
-client = AsyncOpenAI(api_key=settings.openai_api_key, base_url=settings.openai_base_url)
+client = AsyncOpenAI(api_key=settings.llm_api_key, base_url=settings.openai_base_url)
 
 SYSTEM_PROMPT = """
 You are an expert Aptis ESOL practice-material author and English-language educator.
