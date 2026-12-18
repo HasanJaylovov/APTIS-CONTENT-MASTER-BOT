@@ -4,9 +4,9 @@ from dataclasses import dataclass
 
 CHANNEL_URL = "https://t.me/APTIS_FOR_TEACHERSS"
 
-QUESTION_START = re.compile(r"^\\s*(?:\\*\\*)?(\\d{1,2})[.)](?:\\*\\*)?\\s*(.*)$")
-OPTION_LINE = re.compile(r"^\\s*(?:\\*\\*)?([A-D])\\s*[).]\\s*(.+?)\\s*$", re.IGNORECASE)
-ANSWER_LINE = re.compile(r"^\\s*(\\d{1,2})\\s*[).:-]\\s*([A-D])\\b\\s*(?:[-—:]\\s*(.*))?$", re.IGNORECASE)
+QUESTION_START = re.compile(r"^\s*(?:\*\*)?(\d{1,2})[.)](?:\*\*)?\s*(.*)$")
+OPTION_LINE = re.compile(r"^\s*(?:\*\*)?([A-D])\s*[).]\s*(.+?)\s*$", re.IGNORECASE)
+ANSWER_LINE = re.compile(r"^\s*(\d{1,2})\s*[).:-]\s*([A-D])\b\s*(?:[-—:]\s*(.*))?$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -27,21 +27,21 @@ class PartialTelegramPublishError(RuntimeError):
 
 
 def _plain(value: str) -> str:
-    value = re.sub(r"\\*\\*(.*?)\\*\\*", r"\\1", value)
-    value = re.sub(r"(?<!\\*)\\*([^*]+)\\*", r"\\1", value)
-    value = re.sub(r"`([^`]+)`", r"\\1", value)
+    value = re.sub(r"\*\*(.*?)\*\*", r"\1", value)
+    value = re.sub(r"(?<!\*)\*([^*]+)\*", r"\1", value)
+    value = re.sub(r"\x60([^\x60]+)\x60", r"\1", value)
     return value.strip()
 
 
 def parse_quiz_content(content: str) -> tuple[str, list[QuizQuestion]]:
     """Split a draft into a public post and Telegram quiz items; never expose its answer key."""
-    lines = content.replace("\\r\\n", "\\n").split("\\n")
+    lines = content.replace("\r\n", "\n").split("\n")
     start = next((i for i, line in enumerate(lines)
-                  if re.search(r"(practice\\s+quiz|quiz\\s+questions)", line, re.IGNORECASE)), None)
+                  if re.search(r"(practice\s+quiz|quiz\s+questions)", line, re.IGNORECASE)), None)
     if start is None:
         raise ValueError("Draft has no clearly marked Practice Quiz section.")
     answer_key_start = next((i for i in range(start + 1, len(lines))
-                             if re.search(r"(answer\\s+key|correct\\s+answers)", lines[i], re.IGNORECASE)), None)
+                             if re.search(r"(answer\s+key|correct\s+answers)", lines[i], re.IGNORECASE)), None)
     if answer_key_start is None:
         raise ValueError("Draft is missing the admin-only Answer Key section.")
 
@@ -90,19 +90,19 @@ def parse_quiz_content(content: str) -> tuple[str, list[QuizQuestion]]:
     if not questions:
         raise ValueError("No valid multiple-choice questions were found.")
 
-    public_post = "\\n".join(public_lines).strip()
+    public_post = "\n".join(public_lines).strip()
     if CHANNEL_URL not in public_post:
-        public_post = (public_post + "\\n\\n📢 Follow for more Aptis practice: " + CHANNEL_URL).strip()
+        public_post = (public_post + "\n\n📢 Follow for more Aptis practice: " + CHANNEL_URL).strip()
     return public_post, questions
 
 
 def markdown_to_telegram_html(content: str) -> str:
     """Convert the limited Markdown used in generated posts into safe Telegram HTML."""
     escaped = html.escape(content, quote=False)
-    escaped = re.sub(r"\\*\\*(.+?)\\*\\*", r"<b>\\1</b>", escaped, flags=re.DOTALL)
-    escaped = re.sub(r"(?<!\\*)\\*([^*\\n]+)\\*", r"<i>\\1</i>", escaped)
-    escaped = re.sub(r"^###\\s+(.+)$", r"<b>\\1</b>", escaped, flags=re.MULTILINE)
-    escaped = re.sub(r"^##\\s+(.+)$", r"<b>\\1</b>", escaped, flags=re.MULTILINE)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped, flags=re.DOTALL)
+    escaped = re.sub(r"(?<!\*)\*([^*\n]+)\*", r"<i>\1</i>", escaped)
+    escaped = re.sub(r"^###\s+(.+)$", r"<b>\1</b>", escaped, flags=re.MULTILINE)
+    escaped = re.sub(r"^##\s+(.+)$", r"<b>\1</b>", escaped, flags=re.MULTILINE)
     escaped = re.sub(r"^---+$", "━━━━━━━━━━━━", escaped, flags=re.MULTILINE)
     return escaped
 
