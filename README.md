@@ -10,7 +10,7 @@ Telegram-first content generation and approval bot for the **APTIS_FOR_TEACHERSS
 - The bot does not need to run 24/7. Admin actions may wait until the next scheduled run.
 - A GitHub Actions manual run is also available from the Actions tab.
 
-The private repository uses a daytime schedule of every 15 minutes from 07:00 to 19:00 Asia/Tashkent. Outside that window, queued Telegram actions are processed at the next scheduled run or by manually starting the workflow. GitHub Actions usage is subject to the private repository's included monthly runner-minute quota; monitor the repository's Actions billing/usage page.
+The repository workflow runs every 15 minutes throughout the day. Scheduled content is generated near its configured Asia/Tashkent slot; queued Telegram admin actions are handled on a subsequent run, so approval-button responses may be delayed. GitHub Actions usage is subject to the private repository's included monthly runner-minute quota; monitor the repository's Actions billing/usage page.
 
 ## Telegram-only approval
 
@@ -23,7 +23,9 @@ The private repository uses a daytime schedule of every 15 minutes from 07:00 to
 
 ## Content workflow
 
-- Two daily C1 vocabulary drafts, each containing six items (12 vocabulary items per day).
+- Five daily content drafts at 08:00, 11:00, 14:00, 17:00, and 20:30 Asia/Tashkent: C1 Vocabulary, Grammar Quiz, Reading Practice, Speaking Tips, and an APTIS-style Mock Test.
+- Each scheduled draft is sent to administrators for approval; no post is published automatically without approval.
+- Neon runtime keys prevent the same scheduled slot from generating duplicate drafts on later workflow runs.
 - Original Aptis-style practice material for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
 - Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
 - Content must not be described as official, reproduced, leaked, or guaranteed exam content.
@@ -74,8 +76,6 @@ The workflow is `.github/workflows/bot-scheduler.yml`. GitHub only activates sch
 - `/mock reading|writing|speaking|grammar|vocabulary|listening`
 - `/pending`
 - `/review DRAFT_ID`
-- `/schedule HH:MM HH:MM`
-- `/schedule_off`
 
 ## Security and readiness
 
