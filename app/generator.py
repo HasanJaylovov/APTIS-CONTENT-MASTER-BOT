@@ -48,7 +48,6 @@ async def _complete(prompt: str, json_mode: bool = False) -> str:
 
     config = types.GenerateContentConfig(
         system_instruction=SYSTEM_PROMPT,
-        temperature=0.7,
         max_output_tokens=8192,
         response_mime_type="application/json" if json_mode else "text/plain",
     )
