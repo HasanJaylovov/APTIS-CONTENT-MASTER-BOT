@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     openai_model: str
     timezone: str = "Asia/Tashkent"
     database_path: str = "data/aptis_content_bot.sqlite3"
+    admin_panel_username: str = ""
+    admin_panel_password: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
