@@ -72,13 +72,31 @@ async def generate_draft(kind: str) -> str:
             "Create one C1 vocabulary batch containing exactly six useful advanced words. "
             "For each: headword, IPA, part of speech, concise English definition, Uzbek "
             "translation, natural C1 example sentence, and one common collocation. "
-            "Finish with a 6-question multiple-choice quiz and answer key."
+            "Format the post with tasteful relevant emojis, clear headings, and concise spacing. "
+            "After the vocabulary entries, add a clearly marked heading exactly '### 📝 Practice Quiz'. "
+            "Create exactly 6 multiple-choice questions. Each question must start on its own line as "
+            "'**1.** question text', followed by exactly four options on separate lines as "
+            "'A) option', 'B) option', 'C) option', and 'D) option'. "
+            "After all questions, add a clearly marked heading exactly '### 🔑 Answer Key (admin only)' "
+            "and list answers as '1. B' on separate lines. Do not put answers or explanations in the public quiz section."
         ),
         "reading": "Create an original Aptis-style Reading practice set with tasks, options, answer key and explanations.",
         "writing": "Create an original Aptis-style Writing practice set with task prompts, timing guidance, assessment criteria and C1 model responses.",
         "speaking": "Create an original Aptis-style Speaking practice set with prompts, preparation/response timing guidance and C1 sample responses.",
-        "grammar": "Create 10 original C1 grammar multiple-choice questions with four options, answer key and explanations.",
-        "vocabulary_mock": "Create 10 original C1 vocabulary multiple-choice questions with four options, answer key and explanations.",
+        "grammar": (
+            "Create 10 original C1 grammar multiple-choice questions with four options. "
+            "Use the exact heading '### 📝 Practice Quiz'. Format every question as '**1.** question' "
+            "and options as 'A) ...' through 'D) ...', each on its own line. "
+            "Finish with the exact heading '### 🔑 Answer Key (admin only)' and answers such as '1. C'. "
+            "Keep all answers out of the quiz section."
+        ),
+        "vocabulary_mock": (
+            "Create 10 original C1 vocabulary multiple-choice questions with four options. "
+            "Use the exact heading '### 📝 Practice Quiz'. Format every question as '**1.** question' "
+            "and options as 'A) ...' through 'D) ...', each on its own line. "
+            "Finish with the exact heading '### 🔑 Answer Key (admin only)' and answers such as '1. C'. "
+            "Keep all answers out of the quiz section."
+        ),
     }
     if kind not in prompts:
         raise ValueError(f"Unsupported content type: {kind}")
