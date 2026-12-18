@@ -5,25 +5,27 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 ## Current MVP
 - Admin-only draft generation and review.
 - Persistent SQLite draft storage (pending, publishing, published, rejected).
-- Approve, reject, and edit controls; edited drafts return to pending review.
+- Approve, reject, and edit controls for text drafts.
+- HTML mock files are sent to the requesting administrator for download and inspection before approval.
+- HTML mock drafts cannot be edited as plain text; regenerate a mock or reject it.
 - Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
 - Scheduled vocabulary drafts go to administrators for approval; they are never auto-published.
-- Interactive, self-contained HTML mocks for Reading, Writing, and Speaking.
+- Self-contained interactive HTML mocks for Reading, Writing, Speaking, Grammar, and Vocabulary.
 - Approved HTML mocks are uploaded to the Telegram channel as downloadable .html files.
-- Original Aptis-style practice material; never represented as official, leaked, or guaranteed exam content.
 
 ## Bot commands
 - `/draft vocabulary`, `/draft reading`, `/draft writing`, `/draft speaking`, `/draft grammar`, `/draft vocabulary_mock`
-- `/mock reading`, `/mock writing`, `/mock speaking` — generate interactive offline HTML files for admin review.
+- `/mock reading`, `/mock writing`, `/mock speaking`, `/mock grammar`, `/mock vocabulary`
 - `/schedule HH:MM HH:MM` — configure two daily C1 vocabulary drafts in the configured timezone.
-- `/schedule_off` — disable automatic vocabulary drafts.
-- `/cancel` — cancel an active draft edit.
+- `/schedule_off` — disable automatic drafts.
+- `/cancel` — cancel an active text-draft edit.
 
 ## HTML mock features
-- Reading: passage, eight multiple-choice questions, timer, answer checking, explanations and score.
+- Reading: passage, multiple-choice questions, timer, answer checking, explanations and score.
 - Writing: timed response editor, live word counter, assessment focus and revealable C1 sample answer.
 - Speaking: preparation/response timers, prompt, browser microphone recording (where supported), and revealable sample answer.
-- All content and scripts are embedded in the single HTML file. No external fonts, scripts, or TTS services are required.
+- Grammar/Vocabulary: 15 C1-level MCQs, countdown timer, answer checking, explanations and score.
+- All content and scripts are embedded in each single HTML file. No external fonts, scripts, or TTS services are required.
 
 ## Setup
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
@@ -46,7 +48,6 @@ Generated material is original educational practice inspired by publicly known A
 For production use, mount persistent storage or use a managed database. SQLite stored on an ephemeral instance filesystem can be lost during redeploy. The scheduler runs inside the bot process, so use exactly one worker instance unless a distributed scheduler/lock is added. Render deployment and any paid resources require separate explicit approval; none are created by this repository work. Aptis Master production is not modified.
 
 ## Remaining work
+- Listening mock builder.
 - Automated tests and runtime verification with Telegram/API credentials.
-- Admin web panel and richer per-post scheduling controls.
-- Listening mock builder and HTML export for Grammar/Vocabulary.
-- Persistent FSM storage for edits in progress.
+- Admin web panel, richer per-post scheduling controls, and persistent FSM state for edits in progress.
