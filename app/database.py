@@ -85,3 +85,22 @@ async def list_pending_drafts(limit: int = 20):
             (limit,),
         )
         return [dict(row) for row in await cursor.fetchall()]
+
+
+async def list_drafts(status: str | None = None, limit: int = 100):
+    """Return recent drafts for the authenticated admin dashboard."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        if status:
+            cursor = await db.execute(
+                "SELECT id, kind, content, status, created_at, updated_at FROM drafts "
+                "WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                (status, limit),
+            )
+        else:
+            cursor = await db.execute(
+                "SELECT id, kind, content, status, created_at, updated_at FROM drafts "
+                "ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            )
+        return [dict(row) for row in await cursor.fetchall()]
