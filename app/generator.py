@@ -22,6 +22,9 @@ MOCK_PROMPTS = {
     "reading": """Return ONLY valid JSON, no markdown fences, with this schema:
 {"time_minutes":35,"passage":"original 450-600 word passage","questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0,"explanation":"..."}]}
 Create 8 varied C1-level comprehension questions based only on the passage. Each answer is an integer 0-3. Passage and questions must be original.""",
+    "listening": """Return ONLY valid JSON, no markdown fences, with this schema:
+{"time_minutes":30,"audio_instructions":"Listen to the recording and answer all questions.","transcript":"A complete natural British English audio script of approximately 3-5 minutes, with clearly distinguishable speakers where appropriate.","questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0,"explanation":"..."}]}
+Create exactly 17 original C1-level listening comprehension questions covering gist, detail, inference, attitude, purpose, and speaker opinion. Questions must follow the transcript's sequence. The transcript is for answer review only and must not be read aloud by the HTML page. Each answer is an integer 0-3. Do not invent an audio file; an administrator will attach the matching MP3 recording.""",
     "writing": """Return ONLY valid JSON, no markdown fences, with this schema:
 {"time_minutes":50,"task":"A realistic multi-part Aptis-style writing prompt with clear audience and purpose","criteria":["task fulfilment","cohesion","lexical range","grammatical accuracy"],"model_answer":"A strong original C1 sample answer of suitable length."}
 Create one coherent writing task. Do not claim the prompt is official.""",
@@ -76,13 +79,15 @@ async def generate_mock_html(kind: str) -> str:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise RuntimeError("The model returned invalid mock JSON.") from exc
-    if kind in {"reading", "grammar", "vocabulary"}:
+    if kind in {"reading", "listening", "grammar", "vocabulary"}:
         questions = payload.get("questions")
-        minimum = 5 if kind == "reading" else 10
+        minimum = 5 if kind == "reading" else 17 if kind == "listening" else 10
         if not isinstance(questions, list) or len(questions) < minimum:
             raise RuntimeError(f"{kind.title()} mock did not meet the minimum question count.")
         if kind == "reading" and (not isinstance(payload.get("passage"), str) or not payload["passage"].strip()):
             raise RuntimeError("Reading mock is missing its passage.")
+        if kind == "listening" and (len(questions) != 17 or not isinstance(payload.get("transcript"), str) or not payload["transcript"].strip()):
+            raise RuntimeError("Listening mock must contain exactly 17 questions and a transcript for the uploaded MP3.")
         for question in questions:
             if not isinstance(question, dict) or not isinstance(question.get("question"), str):
                 raise RuntimeError("Mock contains a malformed question.")
