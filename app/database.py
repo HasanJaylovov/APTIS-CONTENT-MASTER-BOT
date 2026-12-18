@@ -75,3 +75,13 @@ async def set_setting(key: str, value: str) -> None:
             (key, value, now),
         )
         await db.commit()
+
+async def list_pending_drafts(limit: int = 20):
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT id, kind, created_at FROM drafts WHERE status = 'pending' "
+            "ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
