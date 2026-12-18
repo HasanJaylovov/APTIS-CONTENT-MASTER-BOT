@@ -4,8 +4,8 @@ import unittest
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
 os.environ.setdefault("ADMIN_USER_IDS", "1")
 os.environ.setdefault("CHANNEL_ID", "@test_channel")
-os.environ.setdefault("OPENAI_API_KEY", "test-key")
-os.environ.setdefault("OPENAI_MODEL", "test-model")
+os.environ.setdefault("GEMINI_API_KEY", "test-key")
+os.environ.setdefault("GEMINI_MODEL", "gemini-3.8-flash")
 os.environ.setdefault("ADMIN_PANEL_USERNAME", "test-admin")
 os.environ.setdefault("ADMIN_PANEL_PASSWORD", "test-password")
 
