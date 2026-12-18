@@ -7,14 +7,14 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
 from app.config import settings
 from app.database import (
     init_db, create_draft, get_draft, update_draft, set_draft_status,
     get_setting, set_setting,
 )
-from app.generator import generate_draft
+from app.generator import generate_draft, generate_mock_html
 
 dp = Dispatcher()
 scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.timezone))
@@ -145,6 +145,29 @@ async def create_draft_handler(message: Message):
     except Exception as exc:
         await status.edit_text(f"Draft generation failed: {type(exc).__name__}: {exc}")
 
+@dp.message(Command("mock"))
+async def create_mock_handler(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2 or parts[1].strip().lower() not in {"reading", "writing", "speaking"}:
+        await message.answer("Use: /mock reading | /mock writing | /mock speaking")
+        return
+    kind = parts[1].strip().lower()
+    status = await message.answer("⏳ Building your interactive HTML mock…")
+    try:
+        html_content = await generate_mock_html(kind)
+        draft_id = uuid.uuid4().hex[:12]
+        await create_draft(draft_id, f"mock_{kind}", html_content)
+        await message.answer(
+            f"🧩 HTML MOCK READY — {kind.upper()}\\nID: {draft_id}\\n"
+            f"File: aptis_{kind}_mock.html\\n"
+            "The complete interactive file will be sent to the channel only after your approval.",
+            reply_markup=review_keyboard(draft_id),
+        )
+        await status.delete()
+    except Exception as exc:
+        await status.edit_text(f"Mock generation failed: {type(exc).__name__}: {exc}")
 @dp.callback_query(F.data.startswith("edit:"))
 async def begin_edit(callback: CallbackQuery, state: FSMContext):
     if not callback.from_user or not is_admin(callback.from_user.id):
@@ -204,7 +227,16 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
         await callback.answer("This draft is already being processed.", show_alert=True)
         return
     try:
-        await send_long_message(bot, settings.channel_id, draft["content"])
+        if draft["kind"].startswith("mock_"):
+            mock_type = draft["kind"].removeprefix("mock_")
+            file = BufferedInputFile(draft["content"].encode("utf-8"), filename=f"aptis_{mock_type}_mock.html")
+            await bot.send_document(
+                chat_id=settings.channel_id,
+                document=file,
+                caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
+            )
+        else:
+            await send_long_message(bot, settings.channel_id, draft["content"])
         await set_draft_status(draft_id, "publishing", "published")
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.answer("Published to the channel.")
