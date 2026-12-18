@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   run-bot:
+    environment: TELEGRAM_BOT_TOKEN
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
