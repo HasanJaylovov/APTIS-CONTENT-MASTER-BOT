@@ -3,23 +3,17 @@ import hmac
 import html
 import os
 from datetime import datetime
-from urllib.parse import quote
 
-from aiogram import Bot
-from aiogram.types import BufferedInputFile
-from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from app.config import settings
 from app.database import (
-    get_draft,
     get_setting,
     init_db,
     list_drafts,
-    set_draft_status,
     set_setting,
-    update_draft,
 )
 
 app = FastAPI(
@@ -133,34 +127,16 @@ async def dashboard(
         kind = e(draft["kind"])
         status = e(draft["status"])
         created = e(draft["created_at"])
-        controls = ""
-        if draft["status"] == "pending":
-            download_action = (
-                f'<a class="button secondary" href="/admin/drafts/{draft_id}/download">Download HTML</a>'
-                if draft["kind"].startswith("mock_") else ""
-            )
-            controls = f"""
-<div class="actions">
-<form method="post" action="/admin/drafts/{draft_id}/approve"><input type="hidden" name="csrf" value="{token}"><button type="submit">Approve &amp; publish</button></form>
-<form method="post" action="/admin/drafts/{draft_id}/reject"><input type="hidden" name="csrf" value="{token}"><button class="danger" type="submit">Reject</button></form>
-{download_action}
-</div>"""
-            if not draft["kind"].startswith("mock_"):
-                controls += f"""
-<details><summary>Edit draft text</summary><form method="post" action="/admin/drafts/{draft_id}/edit">
-<input type="hidden" name="csrf" value="{token}"><label>Full draft content</label>
-<textarea name="content" required>{e(draft["content"])}</textarea><div class="actions"><button type="submit">Save changes</button></div></form></details>"""
-        elif draft["kind"].startswith("mock_"):
-            controls = f'<div class="actions"><a class="button secondary" href="/admin/drafts/{draft_id}/download">Download HTML</a></div>'
         cards.append(f"""
 <article class="draft"><div class="draft-head"><h3>{kind} · {draft_id}</h3><span class="status">{status}</span></div>
-<p class="meta">Created: {created} · Updated: {e(draft["updated_at"])}</p>{controls}</article>""")
+<p class="meta">Created: {created} · Updated: {e(draft["updated_at"])}</p>
+<p class="muted">Content review and approval are handled in the Telegram bot, not on this page.</p></article>""")
 
     listing = "".join(cards) if cards else '<p class="empty">No drafts have been created yet.</p>'
     body = f"""
 {schedule_html}
-<section><h2>Content drafts <span class="muted">({pending_count} pending in latest 100)</span></h2>
-<p class="muted">Only pending drafts can be edited, approved or rejected. Every publish action is performed explicitly by an administrator.</p>
+<section><h2>Content history <span class="muted">({pending_count} pending in latest 100)</span></h2>
+<p class="muted">Drafts are listed here for monitoring only. Review, edit, approval and publication take place in Telegram.</p>
 {listing}</section>"""
     return page(body, notice)
 
@@ -186,75 +162,6 @@ async def save_schedule(
     values = [value.strftime("%H:%M") for value in parsed]
     await set_setting("vocabulary_schedule", ",".join(values))
     return RedirectResponse("/admin?notice=Schedule%20saved.%20Restart%20the%20bot%20to%20apply.", status_code=303)
-
-
-@app.post("/admin/drafts/{draft_id}/edit")
-async def edit_draft(
-    draft_id: str,
-    content: str = Form(...),
-    csrf: str = Form(...),
-    user: str = Depends(require_admin),
-):
-    verify_csrf(csrf)
-    if not content.strip() or len(content) > 50000:
-        raise HTTPException(status_code=400, detail="Draft content must contain 1–50,000 characters.")
-    if not await update_draft(draft_id, content.strip()):
-        raise HTTPException(status_code=409, detail="Draft is missing or no longer pending.")
-    return RedirectResponse("/admin?notice=Draft%20updated", status_code=303)
-
-
-@app.post("/admin/drafts/{draft_id}/reject")
-async def reject_draft(
-    draft_id: str,
-    csrf: str = Form(...),
-    user: str = Depends(require_admin),
-):
-    verify_csrf(csrf)
-    if not await set_draft_status(draft_id, "pending", "rejected"):
-        raise HTTPException(status_code=409, detail="Draft is missing or already processed.")
-    return RedirectResponse("/admin?notice=Draft%20rejected", status_code=303)
-
-
-@app.post("/admin/drafts/{draft_id}/approve")
-async def approve_draft(
-    draft_id: str,
-    csrf: str = Form(...),
-    user: str = Depends(require_admin),
-):
-    verify_csrf(csrf)
-    draft = await get_draft(draft_id)
-    if not draft or draft["status"] != "pending":
-        raise HTTPException(status_code=409, detail="Draft is missing or already processed.")
-    if not await set_draft_status(draft_id, "pending", "publishing"):
-        raise HTTPException(status_code=409, detail="Draft is already being processed.")
-
-    bot = Bot(token=settings.telegram_bot_token)
-    try:
-        if draft["kind"].startswith("mock_"):
-            mock_type = draft["kind"].removeprefix("mock_")
-            file = BufferedInputFile(
-                draft["content"].encode("utf-8"),
-                filename=f"aptis_{mock_type}_mock.html",
-            )
-            await bot.send_document(
-                chat_id=settings.channel_id,
-                document=file,
-                caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
-            )
-        else:
-            content = draft["content"]
-            for start in range(0, max(len(content), 1), 3900):
-                await bot.send_message(
-                    chat_id=settings.channel_id,
-                    text=content[start:start + 3900],
-                )
-        await set_draft_status(draft_id, "publishing", "published")
-    except Exception:
-        await set_draft_status(draft_id, "publishing", "pending")
-        raise HTTPException(status_code=502, detail="Telegram publishing failed. Draft returned to pending.")
-    finally:
-        await bot.session.close()
-    return RedirectResponse("/admin?notice=Draft%20published%20to%20Telegram", status_code=303)
 
 
 @app.get("/admin/drafts/{draft_id}/download")
