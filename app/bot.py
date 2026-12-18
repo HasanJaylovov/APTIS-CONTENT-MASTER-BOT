@@ -150,8 +150,8 @@ async def create_mock_handler(message: Message):
     if not message.from_user or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split(maxsplit=1)
-    if len(parts) != 2 or parts[1].strip().lower() not in {"reading", "writing", "speaking"}:
-        await message.answer("Use: /mock reading | /mock writing | /mock speaking")
+    if len(parts) != 2 or parts[1].strip().lower() not in {"reading", "writing", "speaking", "grammar", "vocabulary"}:
+        await message.answer("Use: /mock reading | writing | speaking | grammar | vocabulary")
         return
     kind = parts[1].strip().lower()
     status = await message.answer("⏳ Building your interactive HTML mock…")
