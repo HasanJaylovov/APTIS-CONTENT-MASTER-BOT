@@ -15,9 +15,9 @@ class PostgresStorage(BaseStorage):
             key.bot_id,
             key.chat_id,
             key.user_id,
-            key.thread_id,
-            key.business_connection_id,
-            key.destiny,
+            getattr(key, "thread_id", None),
+            getattr(key, "business_connection_id", None),
+            getattr(key, "destiny", "default"),
         )
         return ":".join("" if value is None else str(value) for value in values)
 
