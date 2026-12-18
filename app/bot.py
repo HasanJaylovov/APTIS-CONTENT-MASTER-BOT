@@ -25,14 +25,14 @@ class DraftEdit(StatesGroup):
 def is_admin(user_id: int) -> bool:
     return user_id in settings.admins
 
-def review_keyboard(draft_id: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="✅ Approve & publish", callback_data=f"approve:{draft_id}"),
-            InlineKeyboardButton(text="🗑 Reject", callback_data=f"reject:{draft_id}"),
-        ],
-        [InlineKeyboardButton(text="✏️ Edit draft", callback_data=f"edit:{draft_id}")],
-    ])
+def review_keyboard(draft_id: str, editable: bool = True) -> InlineKeyboardMarkup:
+    rows = [[
+        InlineKeyboardButton(text="✅ Approve & publish", callback_data=f"approve:{draft_id}"),
+        InlineKeyboardButton(text="🗑 Reject", callback_data=f"reject:{draft_id}"),
+    ]]
+    if editable:
+        rows.append([InlineKeyboardButton(text="✏️ Edit draft", callback_data=f"edit:{draft_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 async def send_long_message(bot: Bot, chat_id: int | str, content: str) -> None:
     for chunk_start in range(0, max(len(content), 1), 3900):
@@ -159,11 +159,19 @@ async def create_mock_handler(message: Message):
         html_content = await generate_mock_html(kind)
         draft_id = uuid.uuid4().hex[:12]
         await create_draft(draft_id, f"mock_{kind}", html_content)
-        await message.answer(
-            f"🧩 HTML MOCK READY — {kind.upper()}\nID: {draft_id}\n"
-            f"File: aptis_{kind}_mock.html\n"
-            "The complete interactive file will be sent to the channel only after your approval.",
-            reply_markup=review_keyboard(draft_id),
+        file = BufferedInputFile(
+            html_content.encode("utf-8"),
+            filename=f"aptis_{kind}_mock.html",
+        )
+        await message.answer_document(
+            document=file,
+            caption=(
+                f"🧩 ADMIN PREVIEW — {kind.upper()}\n"
+                f"Draft ID: {draft_id}\n"
+                "Download and open this HTML file to inspect the complete mock. "
+                "It will reach the channel only after you approve it."
+            ),
+            reply_markup=review_keyboard(draft_id, editable=False),
         )
         await status.delete()
     except Exception as exc:
