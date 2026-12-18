@@ -4,9 +4,9 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 
 ## Current MVP
 - Admin-only draft generation and review.
-- Authenticated FastAPI web admin panel for pending drafts, text editing, HTML mock downloads, approve/reject/publish actions, and daily vocabulary schedule settings.
+- Authenticated, read-only FastAPI monitoring panel for draft history and daily vocabulary schedule settings. All content review and approval happens in Telegram.
 - Persistent SQLite draft storage (pending, publishing, published, rejected).
-- Approve, reject, and edit controls for text drafts.
+- Telegram inline buttons for approving or rejecting drafts; text editing is performed in the Telegram bot.
 - HTML mock files are sent to the requesting administrator for download and inspection before approval.
 - HTML mock drafts cannot be edited as plain text; regenerate a mock or reject it.
 - Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
@@ -38,7 +38,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 3. Copy `.env.example` to `.env` and fill in the values.
 4. Install Python 3.11+ and dependencies: `pip install -r requirements.txt`.
 5. Run the Telegram bot: `python -m app`.
-6. To run the separate admin web panel, set `ADMIN_PANEL_USERNAME` and a strong `ADMIN_PANEL_PASSWORD`, then run `python -m app.admin_panel`. Open `/admin` on the configured host.
+6. To run the optional monitoring web panel, set `ADMIN_PANEL_USERNAME` and a strong `ADMIN_PANEL_PASSWORD`, then run `python -m app.admin_panel`. It displays draft history and schedule settings only. Review, edit, approve and reject content through the Telegram bot.
 
 ## Environment
 - `TELEGRAM_BOT_TOKEN`: secret from BotFather; do not commit it.
@@ -57,4 +57,4 @@ For production use, mount persistent storage or use a managed database. SQLite s
 ## Remaining work
 - Admin MP3 upload and self-contained Listening HTML mock builder are implemented; runtime verification with a real Telegram upload remains pending.
 - Automated tests and runtime verification with Telegram/API credentials.
-- Richer per-post scheduling controls, admin panel audit logging, and persistent FSM state for edits in progress.
+- Admin panel statistics, daily publishing reports, audit history, and persistent FSM state for edits in progress.
