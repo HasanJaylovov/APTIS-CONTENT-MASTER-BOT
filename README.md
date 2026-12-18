@@ -18,6 +18,8 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - `/mock reading`, `/mock writing`, `/mock speaking`, `/mock grammar`, `/mock vocabulary`
 - `/schedule HH:MM HH:MM` — configure two daily C1 vocabulary drafts in the configured timezone.
 - `/schedule_off` — disable automatic drafts.
+- `/pending` — list the latest pending drafts after a bot restart or missed notification.
+- `/review DRAFT_ID` — reopen a pending draft and its approval controls.
 - `/cancel` — cancel an active text-draft edit.
 
 ## HTML mock features
