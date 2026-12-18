@@ -365,7 +365,7 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
         await set_draft_status(draft_id, "publishing", "partial")
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.message.answer(
-            f"⚠️ PARTIAL PUBLISH — draft {draft_id}\\n"
+            f"⚠️ PARTIAL PUBLISH — draft {draft_id}\n"
             f"{exc.sent_count} Telegram message(s) were sent before the failure. "
             "The draft has been locked to prevent duplicate posts. Check the channel "
             "before deciding whether to publish the remaining questions manually."
