@@ -71,48 +71,15 @@ async def start(message: Message, state: FSMContext):
     if not message.from_user or not is_admin(message.from_user.id):
         await message.answer("APTIS Content Master Bot. Draft review is restricted to administrators.")
         return
-    current = await get_setting("vocabulary_schedule")
-    schedule_text = ", ".join(current.split(",")) if current else "not configured"
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
         "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
         "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/mock listening (then upload the MP3)\n/pending\n/review DRAFT_ID\n\n"
-        "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
-        "/schedule_off — disable automatic drafts\n"
-        f"Current schedule: {schedule_text} ({settings.timezone})."
+        "Daily SMM schedule (automatic):\n"
+        "08:00 Vocabulary • 11:00 Grammar • 14:00 Reading\n"
+        "17:00 Speaking • 20:30 APTIS Mock Test\n"
+        f"Timezone: {settings.timezone}. Every draft requires your approval."
     )
-
-@dp.message(Command("schedule"))
-async def configure_schedule(message: Message):
-    if not message.from_user or not is_admin(message.from_user.id):
-        return
-    parts = (message.text or "").split()
-    if len(parts) != 3:
-        await message.answer("Format: /schedule HH:MM HH:MM (24-hour local time)")
-        return
-    times = parts[1:]
-    try:
-        parsed = [datetime.strptime(value, "%H:%M") for value in times]
-    except ValueError:
-        await message.answer("Time format is invalid. Example: /schedule 09:00 18:00")
-        return
-    if times[0] == times[1]:
-        await message.answer("Choose two different times.")
-        return
-    times = [value.strftime("%H:%M") for value in parsed]
-    await set_setting("vocabulary_schedule", ",".join(times))
-    await message.answer(
-        f"✅ Two daily C1 vocabulary drafts scheduled at {times[0]} and {times[1]} "
-        f"({settings.timezone}). Each draft goes to admins for approval first."
-    )
-
-@dp.message(Command("schedule_off"))
-async def disable_schedule(message: Message):
-    if not message.from_user or not is_admin(message.from_user.id):
-        return
-    await set_setting("vocabulary_schedule", "")
-    await message.answer("Automatic vocabulary drafts disabled.")
-
 
 @dp.message(Command("pending"))
 async def list_pending_handler(message: Message):
