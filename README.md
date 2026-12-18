@@ -16,6 +16,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 ## Bot commands
 - `/draft vocabulary`, `/draft reading`, `/draft writing`, `/draft speaking`, `/draft grammar`, `/draft vocabulary_mock`
 - `/mock reading`, `/mock writing`, `/mock speaking`, `/mock grammar`, `/mock vocabulary`
+- `/mock listening` — generate 17 C1 listening questions, then upload the matching MP3 (up to 14 MB); the bot embeds it into the HTML file.
 - `/schedule HH:MM HH:MM` — configure two daily C1 vocabulary drafts in the configured timezone.
 - `/schedule_off` — disable automatic drafts.
 - `/pending` — list the latest pending drafts after a bot restart or missed notification.
@@ -27,6 +28,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - Writing: timed response editor, live word counter, assessment focus and revealable C1 sample answer.
 - Speaking: preparation/response timers, prompt, browser microphone recording (where supported), and revealable sample answer.
 - Grammar/Vocabulary: 15 C1-level MCQs, countdown timer, answer checking, explanations and score.
+- Listening: 17 original C1 questions, an MP3 embedded directly into the HTML file, audio controls, countdown timer, answer checking, explanations, score, and a revealable transcript.
 - All content and scripts are embedded in each single HTML file. No external fonts, scripts, or TTS services are required.
 
 ## Setup
@@ -50,6 +52,6 @@ Generated material is original educational practice inspired by publicly known A
 For production use, mount persistent storage or use a managed database. SQLite stored on an ephemeral instance filesystem can be lost during redeploy. The scheduler runs inside the bot process, so use exactly one worker instance unless a distributed scheduler/lock is added. Render deployment and any paid resources require separate explicit approval; none are created by this repository work. Aptis Master production is not modified.
 
 ## Remaining work
-- Listening mock builder.
+- Admin MP3 upload and self-contained Listening HTML mock builder (17 questions; MP3 embedded as a data URI, no external audio hosting required).
 - Automated tests and runtime verification with Telegram/API credentials.
 - Admin web panel, richer per-post scheduling controls, and persistent FSM state for edits in progress.
