@@ -35,7 +35,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
-          CHANNEL_ID: ${{ vars.CHANNEL_ID || '@APTIS_FOR_TEACHERSS' }}
+          CHANNEL_ID: '@educationmarkazi'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
