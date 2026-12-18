@@ -18,7 +18,7 @@ Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **
 - Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
 - Content must not be described as official, leaked, or guaranteed exam content.
 
-## Local setup
+## AI provider (no OpenAI billing required)\n\nThe bot defaults to Groq's OpenAI-compatible API. Create a key at [Groq Console](https://console.groq.com/keys), then set `GROQ_API_KEY`. The free tier has model-specific quotas and is not unlimited; check your account's current limits. You can alternatively supply `OPENAI_API_KEY` and override the base URL/model if you intentionally use another compatible provider.\n\n## Local setup
 
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
 2. Add the bot to the target channel as an administrator with permission to post.
@@ -31,9 +31,9 @@ Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **
 - `TELEGRAM_BOT_TOKEN`: BotFather token. Keep it secret; never commit it.
 - `ADMIN_USER_IDS`: comma-separated numeric Telegram user IDs allowed to review drafts.
 - `CHANNEL_ID`: target channel username (for example `@APTIS_FOR_TEACHERSS`) or numeric chat ID.
-- `OPENAI_API_KEY`: API key for the configured OpenAI-compatible generation endpoint.
-- `OPENAI_MODEL`: model identifier supported by the selected endpoint.
-- `OPENAI_BASE_URL`: optional; defaults to the OpenAI API.
+- `GROQ_API_KEY`: Groq API key (free tier available; subject to usage limits).
+- `OPENAI_MODEL`: defaults to `openai/gpt-oss-20b` on Groq.
+- `OPENAI_BASE_URL`: optional; defaults to Groq's OpenAI-compatible endpoint.
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
 - `DATABASE_PATH`: defaults to `data/aptis_content_bot.sqlite3`.
 
@@ -43,7 +43,7 @@ The repository includes `render.yaml` for a persistent Python Background Worker 
 
 1. Connect the GitHub repository to Render and create a Blueprint using `render.yaml` on branch `feature/persistent-review-workflow`.
 2. Review the proposed worker and persistent disk plan before applying it. The worker uses the Starter plan; Render charges according to the current workspace pricing.
-3. Set `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, and `OPENAI_API_KEY` as secret environment variables in Render. Do not paste secrets into GitHub or chat.
+3. Set `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, and `GROQ_API_KEY` as secret environment variables in Render. Do not paste secrets into GitHub or chat.
 4. Confirm `CHANNEL_ID` is the intended channel and that the bot has channel-posting permission.
 5. Deploy and inspect worker logs. The bot should report successful Telegram polling; test draft generation and approval with an admin account before announcing production readiness.
 
