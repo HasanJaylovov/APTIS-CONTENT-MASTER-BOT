@@ -13,6 +13,11 @@ Use accurate British English where appropriate. Include clear answer keys and co
 pedagogical explanations for objective questions. Return polished Telegram-ready text.
 """
 
+MCQ_PROMPT = """Return ONLY valid JSON, no markdown fences, with this schema:
+{"time_minutes":20,"questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0,"explanation":"..."}]}
+Create exactly 15 original C1-level multiple-choice questions. Each answer is an integer 0-3.
+"""
+
 MOCK_PROMPTS = {
     "reading": """Return ONLY valid JSON, no markdown fences, with this schema:
 {"time_minutes":35,"passage":"original 450-600 word passage","questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0,"explanation":"..."}]}
@@ -22,7 +27,9 @@ Create 8 varied C1-level comprehension questions based only on the passage. Each
 Create one coherent writing task. Do not claim the prompt is official.""",
     "speaking": """Return ONLY valid JSON, no markdown fences, with this schema:
 {"preparation_seconds":60,"response_seconds":90,"prompt":"A clear C1-level speaking prompt with 2-3 guiding points","sample_answer":"A natural spoken-style C1 sample answer."}
-Create one original Aptis-style speaking task. Do not claim the prompt is official."""
+Create one original Aptis-style speaking task. Do not claim the prompt is official.""",
+    "grammar": MCQ_PROMPT + " Focus on advanced grammar: inversion, conditionals, modality, tense/aspect, clauses, and collocations.",
+    "vocabulary": MCQ_PROMPT + " Focus on precise C1 vocabulary, collocations, word formation, register, and contextual meaning."
 }
 
 async def _complete(prompt: str, json_mode: bool = False) -> str:
@@ -69,13 +76,20 @@ async def generate_mock_html(kind: str) -> str:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise RuntimeError("The model returned invalid mock JSON.") from exc
-    if kind == "reading":
+    if kind in {"reading", "grammar", "vocabulary"}:
         questions = payload.get("questions")
-        if not isinstance(payload.get("passage"), str) or not isinstance(questions, list) or len(questions) < 5:
-            raise RuntimeError("Reading mock did not meet the minimum content requirements.")
+        minimum = 5 if kind == "reading" else 10
+        if not isinstance(questions, list) or len(questions) < minimum:
+            raise RuntimeError(f"{kind.title()} mock did not meet the minimum question count.")
+        if kind == "reading" and (not isinstance(payload.get("passage"), str) or not payload["passage"].strip()):
+            raise RuntimeError("Reading mock is missing its passage.")
         for question in questions:
-            if not isinstance(question.get("options"), list) or len(question["options"]) != 4 or question.get("answer") not in range(4):
-                raise RuntimeError("Reading mock contains an invalid multiple-choice question.")
+            if not isinstance(question, dict) or not isinstance(question.get("question"), str):
+                raise RuntimeError("Mock contains a malformed question.")
+            if not isinstance(question.get("options"), list) or len(question["options"]) != 4:
+                raise RuntimeError("Mock contains a question without four options.")
+            if type(question.get("answer")) is not int or question["answer"] not in range(4):
+                raise RuntimeError("Mock contains an invalid answer index.")
     elif kind == "writing":
         if not all(isinstance(payload.get(key), str) and payload[key].strip() for key in ("task", "model_answer")):
             raise RuntimeError("Writing mock is missing its task or sample answer.")
