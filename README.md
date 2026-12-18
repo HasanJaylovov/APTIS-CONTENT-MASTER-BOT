@@ -2,13 +2,20 @@
 
 Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master**.
 
-## MVP scope
-- Admin-reviewed drafts: generated content is sent to the administrator first.
-- Approve / reject controls before anything is published.
-- Daily C1 vocabulary batches (two batches, six items each).
-- Original Aptis-style practice material; never represented as official or leaked exam content.
-- Channel publishing only after approval.
-- Schedule and channel are configurable through environment variables initially; an admin settings UI is planned.
+## Current MVP
+- Admin-only draft generation and review.
+- Persistent SQLite draft storage (pending, publishing, published, rejected).
+- Approve, reject, and edit controls; edited drafts return to pending review.
+- Telegram-safe plain-text publishing split into messages below the platform limit.
+- Original Aptis-style practice material; never represented as official, leaked, or guaranteed exam content.
+
+## Available draft commands
+- `/draft vocabulary` — six C1 words, Uzbek translations, examples, collocations, and quiz.
+- `/draft reading`
+- `/draft writing`
+- `/draft speaking`
+- `/draft grammar`
+- `/draft vocabulary_mock`
 
 ## Setup
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
@@ -17,16 +24,16 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 4. Install Python 3.11+ and dependencies: `pip install -r requirements.txt`.
 5. Run: `python -m app`.
 
-## Required environment
-- `TELEGRAM_BOT_TOKEN`: BotFather token. Keep it secret; never commit it.
-- `ADMIN_USER_IDS`: comma-separated Telegram numeric user IDs allowed to review drafts.
-- `CHANNEL_ID`: target channel username (for example `@APTIS_FOR_TEACHERSS`) or numeric chat ID.
-- `OPENAI_API_KEY`: API key for the configured OpenAI-compatible generation endpoint.
-- `OPENAI_BASE_URL` (optional): defaults to OpenAI API.
-- `OPENAI_MODEL`: model identifier.
+## Environment
+- `TELEGRAM_BOT_TOKEN`: secret from BotFather; do not commit it.
+- `ADMIN_USER_IDS`: comma-separated Telegram numeric user IDs.
+- `CHANNEL_ID`: channel username or numeric chat ID.
+- `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`: generation provider settings.
+- `TIMEZONE`: defaults to `Asia/Tashkent`.
+- `DATABASE_PATH`: SQLite file path; defaults to `data/aptis_content_bot.sqlite3`.
 
-## Safety and publishing
-The bot must not publish generated content without an explicit administrator approval callback. Draft generation must use original questions and explanations based on public Aptis task conventions. Do not use copyrighted or leaked exam materials.
+## Important
+Generated material is original educational practice inspired by publicly known Aptis task formats. It is not official Aptis content and is not copied from real exam papers. Nothing is published without an explicit administrator approval action.
 
-## Deployment
-The initial scaffold is designed for a persistent Python worker (for example, a Render Background Worker). Deployment and any paid hosting resources are separate steps and require explicit approval.
+## Not yet implemented
+Automated two-batch-per-day vocabulary scheduling, configurable admin schedule UI, HTML mock builders/downloads, and production deployment. These remain separate implementation steps. No Render resources are created by this repository setup; deployment requires separate explicit approval.
