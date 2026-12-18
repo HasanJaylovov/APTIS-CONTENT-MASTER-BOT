@@ -17,12 +17,10 @@ services:
         sync: false
       - key: CHANNEL_ID
         value: "@APTIS_FOR_TEACHERSS"
-      - key: GROQ_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
-      - key: OPENAI_BASE_URL
-        value: "https://api.groq.com/openai/v1"
-      - key: OPENAI_MODEL
-        value: "openai/gpt-oss-20b"
+      - key: GEMINI_MODEL
+        value: "gemini-3.8-flash"
       - key: TIMEZONE
         value: "Asia/Tashkent"
       - key: DATABASE_PATH
