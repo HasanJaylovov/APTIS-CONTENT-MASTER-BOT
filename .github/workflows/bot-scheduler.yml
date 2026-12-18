@@ -2,8 +2,8 @@ name: APTIS Content Bot — scheduled runner
 
 on:
   schedule:
-    # 07:00–19:00 Asia/Tashkent (UTC+5), every 15 minutes.
-    - cron: "0,15,30,45 2-13 * * *"
+    # Run every 15 minutes, 24 hours a day (UTC; same cadence in Tashkent).
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 concurrency:
