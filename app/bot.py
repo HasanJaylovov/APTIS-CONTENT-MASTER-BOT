@@ -42,11 +42,11 @@ async def create_and_notify_vocabulary(bot: Bot) -> None:
     content = await generate_draft("vocabulary")
     draft_id = uuid.uuid4().hex[:12]
     await create_draft(draft_id, "vocabulary", content)
-    preview = content if len(content) <= 3300 else content[:3300] + "\\n\\n[Preview shortened; full draft will be published.]"
+    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
     for admin_id in settings.admins:
         await bot.send_message(
             admin_id,
-            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\\nID: {draft_id}\\n\\n{preview}\\n\\n"
+            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\nID: {draft_id}\n\n{preview}\n\n"
             "Scheduled content is not published until you approve it.",
             reply_markup=review_keyboard(draft_id),
         )
@@ -78,11 +78,11 @@ async def start(message: Message, state: FSMContext):
     current = await get_setting("vocabulary_schedule")
     schedule_text = ", ".join(current.split(",")) if current else "not configured"
     await message.answer(
-        "APTIS Content Master Bot is ready.\\n\\n"
-        "Draft commands:\\n/draft vocabulary\\n/draft reading\\n/draft writing\\n"
-        "/draft speaking\\n/draft grammar\\n/draft vocabulary_mock\\n\\n"
-        "Schedule commands:\\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\\n"
-        "/schedule_off — disable automatic drafts\\n"
+        "APTIS Content Master Bot is ready.\n\n"
+        "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
+        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n\n"
+        "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
+        "/schedule_off — disable automatic drafts\n"
         f"Current schedule: {schedule_text} ({settings.timezone})."
     )
 
@@ -135,9 +135,9 @@ async def create_draft_handler(message: Message):
         content = await generate_draft(kind)
         draft_id = uuid.uuid4().hex[:12]
         await create_draft(draft_id, kind, content)
-        preview = content if len(content) <= 3300 else content[:3300] + "\\n\\n[Preview shortened; full draft will be published.]"
+        preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
         await message.answer(
-            f"📝 DRAFT — {kind.upper()}\\nID: {draft_id}\\n\\n{preview}\\n\\n"
+            f"📝 DRAFT — {kind.upper()}\nID: {draft_id}\n\n{preview}\n\n"
             "Nothing is published until you approve it.",
             reply_markup=review_keyboard(draft_id),
         )
@@ -184,9 +184,9 @@ async def save_edit(message: Message, state: FSMContext):
         return
     await state.clear()
     draft = await get_draft(draft_id)
-    preview = content if len(content) <= 3300 else content[:3300] + "\\n\\n[Preview shortened.]"
+    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened.]"
     await message.answer(
-        f"✏️ UPDATED DRAFT — {draft['kind'].upper()}\\nID: {draft_id}\\n\\n{preview}",
+        f"✏️ UPDATED DRAFT — {draft['kind'].upper()}\nID: {draft_id}\n\n{preview}",
         reply_markup=review_keyboard(draft_id),
     )
 
