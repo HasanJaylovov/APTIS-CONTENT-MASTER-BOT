@@ -1,6 +1,7 @@
+import base64
 import unittest
 
-from app.mock_builder import build_mock_html
+from app.mock_builder import attach_listening_audio, build_mock_html
 
 
 class MockBuilderTests(unittest.TestCase):
@@ -27,6 +28,38 @@ class MockBuilderTests(unittest.TestCase):
                 self.assertIn("Choose the best answer.", html)
                 self.assertIn("APTIS-STYLE "+kind.upper()+" MOCK", html)
 
+    def test_listening_mock_embeds_mp3_and_reveals_transcript(self):
+        questions = [
+            {
+                "question": f"Listening question {i + 1}?",
+                "options": ["A", "B", "C", "D"],
+                "answer": i % 4,
+                "explanation": "Evidence from the recording.",
+            }
+            for i in range(17)
+        ]
+        html = build_mock_html("listening", {
+            "time_minutes": 30,
+            "transcript": "Speaker one: The project has changed considerably.",
+            "questions": questions,
+        })
+        self.assertIn("APTIS-STYLE LISTENING MOCK", html)
+        self.assertIn('id="listening-audio"', html)
+        self.assertIn("Reveal transcript", html)
+        self.assertIn("Your score:", html)
+
+        audio = b"sample-mp3-bytes"
+        completed = attach_listening_audio(html, audio)
+        self.assertIn("data:audio/mpeg;base64,", completed)
+        self.assertIn(base64.b64encode(audio).decode("ascii"), completed)
+        self.assertNotIn('id="listening-audio" controls preload="metadata"></audio>', completed)
+
+    def test_listening_audio_rejects_wrong_mime_or_missing_player(self):
+        with self.assertRaises(ValueError):
+            attach_listening_audio('<audio id="listening-audio" controls preload="metadata"></audio>', b"audio", "audio/ogg")
+        with self.assertRaises(ValueError):
+            attach_listening_audio("<html></html>", b"audio")
+
     def test_writing_mock_has_word_counter(self):
         html = build_mock_html("writing", {
             "time_minutes": 45, "task": "Write a formal email.",
@@ -51,7 +84,7 @@ class MockBuilderTests(unittest.TestCase):
 
     def test_unknown_mock_type_is_rejected(self):
         with self.assertRaises(ValueError):
-            build_mock_html("listening", {})
+            build_mock_html("unknown", {})
 
 
 if __name__ == "__main__":
