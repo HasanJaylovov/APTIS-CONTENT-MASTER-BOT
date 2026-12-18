@@ -1,6 +1,11 @@
 import unittest
 
-from app.telegram_publisher import parse_quiz_content, markdown_to_telegram_html
+from app.telegram_publisher import (
+    PartialTelegramPublishError,
+    markdown_to_telegram_html,
+    parse_quiz_content,
+    publish_quiz_post,
+)
 
 
 SAMPLE = """📚 **APTIS ESOL ADVANCED (C1) VOCABULARY BATCH**
@@ -49,6 +54,40 @@ class TelegramPublisherTests(unittest.TestCase):
     def test_missing_answer_key_fails_closed(self):
         with self.assertRaises(ValueError):
             parse_quiz_content("Post\n### Practice Quiz\n1. Question\nA) One\nB) Two")
+
+
+class FakeBot:
+    def __init__(self, fail_on_poll=None):
+        self.messages = []
+        self.polls = []
+        self.fail_on_poll = fail_on_poll
+
+    async def send_message(self, **kwargs):
+        self.messages.append(kwargs)
+
+    async def send_poll(self, **kwargs):
+        if self.fail_on_poll == len(self.polls) + 1:
+            raise RuntimeError("simulated Telegram API failure")
+        self.polls.append(kwargs)
+
+
+class TelegramPublishDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_partial_delivery_is_reported_with_confirmed_message_count(self):
+        bot = FakeBot(fail_on_poll=2)
+        with self.assertRaises(PartialTelegramPublishError) as caught:
+            await publish_quiz_post(bot, "@test_channel", SAMPLE)
+        self.assertEqual(caught.exception.sent_count, 2)
+        self.assertEqual(len(bot.messages), 1)
+        self.assertEqual(len(bot.polls), 1)
+
+    async def test_failure_before_any_message_is_not_marked_partial(self):
+        class FailingBot(FakeBot):
+            async def send_message(self, **kwargs):
+                raise RuntimeError("channel unavailable")
+
+        with self.assertRaises(RuntimeError) as caught:
+            await publish_quiz_post(FailingBot(), "@test_channel", SAMPLE)
+        self.assertNotIsInstance(caught.exception, PartialTelegramPublishError)
 
 
 if __name__ == "__main__":
