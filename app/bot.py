@@ -12,7 +12,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from app.config import settings
 from app.database import (
     init_db, create_draft, get_draft, update_draft, set_draft_status,
-    get_setting, set_setting,
+    get_setting, set_setting, list_pending_drafts,
 )
 from app.generator import generate_draft, generate_mock_html
 
@@ -120,6 +120,49 @@ async def disable_schedule(message: Message):
         if scheduler.get_job(job_id):
             scheduler.remove_job(job_id)
     await message.answer("Automatic vocabulary drafts disabled.")
+
+
+@dp.message(Command("pending"))
+async def list_pending_handler(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    drafts = await list_pending_drafts()
+    if not drafts:
+        await message.answer("There are no pending drafts.")
+        return
+    lines = ["🗂 PENDING DRAFTS"]
+    for item in drafts:
+        lines.append(f"• {item['id']} — {item['kind']} — {item['created_at'][:16]}")
+    lines.append("\\nUse /review DRAFT_ID to reopen a draft for review.")
+    await message.answer("\\n".join(lines))
+
+@dp.message(Command("review"))
+async def review_existing_handler(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Use: /review DRAFT_ID")
+        return
+    draft_id = parts[1].strip()
+    draft = await get_draft(draft_id)
+    if not draft or draft["status"] != "pending":
+        await message.answer("Pending draft not found.")
+        return
+    if draft["kind"].startswith("mock_"):
+        mock_type = draft["kind"].removeprefix("mock_")
+        file = BufferedInputFile(draft["content"].encode("utf-8"), filename=f"aptis_{mock_type}_mock.html")
+        await message.answer_document(
+            document=file,
+            caption=f"🧩 PENDING MOCK — {mock_type.upper()}\\nID: {draft_id}",
+            reply_markup=review_keyboard(draft_id, editable=False),
+        )
+    else:
+        preview = draft["content"] if len(draft["content"]) <= 3300 else draft["content"][:3300] + "\\n\\n[Preview shortened.]"
+        await message.answer(
+            f"📝 PENDING DRAFT — {draft['kind'].upper()}\\nID: {draft_id}\\n\\n{preview}",
+            reply_markup=review_keyboard(draft_id),
+        )
 
 @dp.message(Command("draft"))
 async def create_draft_handler(message: Message):
