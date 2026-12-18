@@ -277,7 +277,10 @@ async def receive_listening_audio(message: Message, bot: Bot, state: FSMContext)
             raise RuntimeError("Telegram did not return a downloadable file path.")
         audio_buffer = BytesIO()
         await bot.download_file(telegram_file.file_path, destination=audio_buffer)
-        html_content = attach_listening_audio(html_content, audio_buffer.getvalue(), "audio/mpeg")
+        audio_bytes = audio_buffer.getvalue()
+        if len(audio_bytes) > 14 * 1024 * 1024:
+            raise RuntimeError("The downloaded MP3 exceeds the 14 MB limit.")
+        html_content = attach_listening_audio(html_content, audio_bytes, "audio/mpeg")
 
         draft_id = uuid.uuid4().hex[:12]
         await create_draft(draft_id, "mock_listening", html_content)
