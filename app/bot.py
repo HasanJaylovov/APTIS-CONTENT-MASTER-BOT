@@ -1,5 +1,8 @@
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -7,10 +10,14 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 from app.config import settings
-from app.database import init_db, create_draft, get_draft, update_draft, set_draft_status
+from app.database import (
+    init_db, create_draft, get_draft, update_draft, set_draft_status,
+    get_setting, set_setting,
+)
 from app.generator import generate_draft
 
 dp = Dispatcher()
+scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.timezone))
 
 class DraftEdit(StatesGroup):
     waiting_for_content = State()
@@ -28,10 +35,39 @@ def review_keyboard(draft_id: str) -> InlineKeyboardMarkup:
     ])
 
 async def send_long_message(bot: Bot, chat_id: int | str, content: str) -> None:
-    # Telegram text messages are limited to 4096 characters.
-    chunks = [content[i:i + 3900] for i in range(0, len(content), 3900)] or [""]
-    for chunk in chunks:
-        await bot.send_message(chat_id=chat_id, text=chunk)
+    for chunk_start in range(0, max(len(content), 1), 3900):
+        await bot.send_message(chat_id=chat_id, text=content[chunk_start:chunk_start + 3900])
+
+async def create_and_notify_vocabulary(bot: Bot) -> None:
+    content = await generate_draft("vocabulary")
+    draft_id = uuid.uuid4().hex[:12]
+    await create_draft(draft_id, "vocabulary", content)
+    preview = content if len(content) <= 3300 else content[:3300] + "\\n\\n[Preview shortened; full draft will be published.]"
+    for admin_id in settings.admins:
+        await bot.send_message(
+            admin_id,
+            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\\nID: {draft_id}\\n\\n{preview}\\n\\n"
+            "Scheduled content is not published until you approve it.",
+            reply_markup=review_keyboard(draft_id),
+        )
+
+def schedule_daily_jobs(times: list[str], bot: Bot) -> None:
+    for job_id in ("vocabulary_batch_1", "vocabulary_batch_2"):
+        if scheduler.get_job(job_id):
+            scheduler.remove_job(job_id)
+    for index, value in enumerate(times[:2], start=1):
+        hour, minute = map(int, value.split(":"))
+        scheduler.add_job(
+            create_and_notify_vocabulary,
+            trigger="cron",
+            hour=hour,
+            minute=minute,
+            args=[bot],
+            id=f"vocabulary_batch_{index}",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
 @dp.message(Command("start"))
 async def start(message: Message, state: FSMContext):
@@ -39,14 +75,51 @@ async def start(message: Message, state: FSMContext):
     if not message.from_user or not is_admin(message.from_user.id):
         await message.answer("APTIS Content Master Bot. Draft review is restricted to administrators.")
         return
+    current = await get_setting("vocabulary_schedule")
+    schedule_text = ", ".join(current.split(",")) if current else "not configured"
     await message.answer(
         "APTIS Content Master Bot is ready.\\n\\n"
-        "Commands:\\n"
-        "/draft vocabulary — 6 C1 words + quiz\\n"
-        "/draft reading\\n/draft writing\\n/draft speaking\\n"
-        "/draft grammar\\n/draft vocabulary_mock\\n\\n"
-        "Drafts are stored persistently. Use the Edit button to replace draft text."
+        "Draft commands:\\n/draft vocabulary\\n/draft reading\\n/draft writing\\n"
+        "/draft speaking\\n/draft grammar\\n/draft vocabulary_mock\\n\\n"
+        "Schedule commands:\\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\\n"
+        "/schedule_off — disable automatic drafts\\n"
+        f"Current schedule: {schedule_text} ({settings.timezone})."
     )
+
+@dp.message(Command("schedule"))
+async def configure_schedule(message: Message, bot: Bot):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer("Format: /schedule HH:MM HH:MM (24-hour local time)")
+        return
+    times = parts[1:]
+    try:
+        parsed = [datetime.strptime(value, "%H:%M") for value in times]
+    except ValueError:
+        await message.answer("Time format is invalid. Example: /schedule 09:00 18:00")
+        return
+    if times[0] == times[1]:
+        await message.answer("Choose two different times.")
+        return
+    times = [value.strftime("%H:%M") for value in parsed]
+    await set_setting("vocabulary_schedule", ",".join(times))
+    schedule_daily_jobs(times, bot)
+    await message.answer(
+        f"✅ Two daily C1 vocabulary drafts scheduled at {times[0]} and {times[1]} "
+        f"({settings.timezone}). Each draft goes to admins for approval first."
+    )
+
+@dp.message(Command("schedule_off"))
+async def disable_schedule(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    await set_setting("vocabulary_schedule", "")
+    for job_id in ("vocabulary_batch_1", "vocabulary_batch_2"):
+        if scheduler.get_job(job_id):
+            scheduler.remove_job(job_id)
+    await message.answer("Automatic vocabulary drafts disabled.")
 
 @dp.message(Command("draft"))
 async def create_draft_handler(message: Message):
@@ -154,4 +227,8 @@ async def reject_draft(callback: CallbackQuery):
 async def run():
     await init_db()
     bot = Bot(token=settings.telegram_bot_token)
+    configured = await get_setting("vocabulary_schedule")
+    if configured:
+        schedule_daily_jobs(configured.split(","), bot)
+    scheduler.start()
     await dp.start_polling(bot)
