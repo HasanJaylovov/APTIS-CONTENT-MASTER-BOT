@@ -348,7 +348,7 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
                 document=file,
                 caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
             )
-        elif draft["kind"] in {"vocabulary", "grammar", "vocabulary_mock"}:
+        elif draft["kind"] in {"vocabulary", "reading", "grammar", "vocabulary_mock"}:
             quiz_count = await publish_quiz_post(bot, settings.channel_id, draft["content"])
             await set_draft_status(draft_id, "publishing", "published")
             await callback.message.edit_reply_markup(reply_markup=None)
