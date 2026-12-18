@@ -3,7 +3,6 @@ from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -12,14 +11,14 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 from app.config import settings
 from app.database import (
-    init_db, create_draft, get_draft, update_draft, set_draft_status,
-    get_setting, set_setting, list_pending_drafts,
+    init_db, close_db, create_draft, get_draft, update_draft, set_draft_status,
+    get_setting, set_setting, list_pending_drafts, get_runtime, set_runtime,
 )
 from app.generator import generate_draft, generate_mock_html
 from app.mock_builder import attach_listening_audio
+from app.storage import PostgresStorage
 
-dp = Dispatcher()
-scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.timezone))
+dp = Dispatcher(storage=PostgresStorage())
 
 class DraftEdit(StatesGroup):
     waiting_for_content = State()
@@ -56,24 +55,6 @@ async def create_and_notify_vocabulary(bot: Bot) -> None:
             reply_markup=review_keyboard(draft_id),
         )
 
-def schedule_daily_jobs(times: list[str], bot: Bot) -> None:
-    for job_id in ("vocabulary_batch_1", "vocabulary_batch_2"):
-        if scheduler.get_job(job_id):
-            scheduler.remove_job(job_id)
-    for index, value in enumerate(times[:2], start=1):
-        hour, minute = map(int, value.split(":"))
-        scheduler.add_job(
-            create_and_notify_vocabulary,
-            trigger="cron",
-            hour=hour,
-            minute=minute,
-            args=[bot],
-            id=f"vocabulary_batch_{index}",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-
 @dp.message(Command("start"))
 async def start(message: Message, state: FSMContext):
     await state.clear()
@@ -92,7 +73,7 @@ async def start(message: Message, state: FSMContext):
     )
 
 @dp.message(Command("schedule"))
-async def configure_schedule(message: Message, bot: Bot):
+async def configure_schedule(message: Message):
     if not message.from_user or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split()
@@ -110,7 +91,6 @@ async def configure_schedule(message: Message, bot: Bot):
         return
     times = [value.strftime("%H:%M") for value in parsed]
     await set_setting("vocabulary_schedule", ",".join(times))
-    schedule_daily_jobs(times, bot)
     await message.answer(
         f"✅ Two daily C1 vocabulary drafts scheduled at {times[0]} and {times[1]} "
         f"({settings.timezone}). Each draft goes to admins for approval first."
@@ -121,9 +101,6 @@ async def disable_schedule(message: Message):
     if not message.from_user or not is_admin(message.from_user.id):
         return
     await set_setting("vocabulary_schedule", "")
-    for job_id in ("vocabulary_batch_1", "vocabulary_batch_2"):
-        if scheduler.get_job(job_id):
-            scheduler.remove_job(job_id)
     await message.answer("Automatic vocabulary drafts disabled.")
 
 
@@ -391,11 +368,47 @@ async def reject_draft(callback: CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer("Draft rejected.")
 
+async def _run_due_vocabulary_jobs(bot: Bot) -> None:
+    schedule = await get_setting("vocabulary_schedule")
+    if not schedule:
+        return
+    now = datetime.now(ZoneInfo(settings.timezone))
+    today = now.date().isoformat()
+    for value in schedule.split(",")[:2]:
+        try:
+            hour, minute = map(int, value.split(":"))
+            scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        except (ValueError, TypeError):
+            continue
+        # Runs every 15 minutes during the configured daytime window.
+        # Only run a batch within 20 minutes of its scheduled time.
+        if scheduled <= now and (now - scheduled).total_seconds() <= 20 * 60:
+            key = f"vocabulary:{today}:{value}"
+            if await get_runtime(key):
+                continue
+            await create_and_notify_vocabulary(bot)
+            await set_runtime(key, "done")
+
+
 async def run():
     await init_db()
     bot = Bot(token=settings.telegram_bot_token)
-    configured = await get_setting("vocabulary_schedule")
-    if configured:
-        schedule_daily_jobs(configured.split(","), bot)
-    scheduler.start()
-    await dp.start_polling(bot)
+    try:
+        # Each GitHub Actions run handles queued Telegram updates once, then exits.
+        await bot.delete_webhook(drop_pending_updates=False)
+        offset_value = await get_runtime("telegram_update_offset")
+        offset = int(offset_value) if offset_value else None
+        updates = await bot.get_updates(
+            offset=(offset + 1) if offset is not None else None,
+            timeout=0,
+            allowed_updates=dp.resolve_used_update_types(),
+        )
+        for update in updates:
+            await dp.feed_update(bot, update)
+            offset = update.update_id
+            await set_runtime("telegram_update_offset", str(offset))
+
+        await _run_due_vocabulary_jobs(bot)
+    finally:
+        await bot.session.close()
+        await close_db()
