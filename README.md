@@ -4,6 +4,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 
 ## Current MVP
 - Admin-only draft generation and review.
+- Authenticated FastAPI web admin panel for pending drafts, text editing, HTML mock downloads, approve/reject/publish actions, and daily vocabulary schedule settings.
 - Persistent SQLite draft storage (pending, publishing, published, rejected).
 - Approve, reject, and edit controls for text drafts.
 - HTML mock files are sent to the requesting administrator for download and inspection before approval.
@@ -36,7 +37,8 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 2. Add the bot to the target channel as an administrator with permission to post.
 3. Copy `.env.example` to `.env` and fill in the values.
 4. Install Python 3.11+ and dependencies: `pip install -r requirements.txt`.
-5. Run: `python -m app`.
+5. Run the Telegram bot: `python -m app`.
+6. To run the separate admin web panel, set `ADMIN_PANEL_USERNAME` and a strong `ADMIN_PANEL_PASSWORD`, then run `python -m app.admin_panel`. Open `/admin` on the configured host.
 
 ## Environment
 - `TELEGRAM_BOT_TOKEN`: secret from BotFather; do not commit it.
@@ -45,6 +47,7 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`: generation provider settings.
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
 - `DATABASE_PATH`: SQLite file path; defaults to `data/aptis_content_bot.sqlite3`.
+- `ADMIN_PANEL_USERNAME` and `ADMIN_PANEL_PASSWORD`: separate credentials for the web admin panel. Keep the panel behind HTTPS; do not expose it over plain HTTP.
 
 ## Content integrity and deployment
 Generated material is original educational practice inspired by publicly known Aptis task formats. It is not official Aptis content and is not copied from real exam papers. Nothing is published without an explicit administrator approval action.
@@ -54,4 +57,4 @@ For production use, mount persistent storage or use a managed database. SQLite s
 ## Remaining work
 - Admin MP3 upload and self-contained Listening HTML mock builder are implemented; runtime verification with a real Telegram upload remains pending.
 - Automated tests and runtime verification with Telegram/API credentials.
-- Admin web panel, richer per-post scheduling controls, and persistent FSM state for edits in progress.
+- Richer per-post scheduling controls, admin panel audit logging, and persistent FSM state for edits in progress.
