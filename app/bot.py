@@ -80,7 +80,7 @@ async def start(message: Message, state: FSMContext):
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
         "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
-        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n\n"
+        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n\n"
         "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
         "/schedule_off — disable automatic drafts\n"
         f"Current schedule: {schedule_text} ({settings.timezone})."
@@ -160,8 +160,8 @@ async def create_mock_handler(message: Message):
         draft_id = uuid.uuid4().hex[:12]
         await create_draft(draft_id, f"mock_{kind}", html_content)
         await message.answer(
-            f"🧩 HTML MOCK READY — {kind.upper()}\\nID: {draft_id}\\n"
-            f"File: aptis_{kind}_mock.html\\n"
+            f"🧩 HTML MOCK READY — {kind.upper()}\nID: {draft_id}\n"
+            f"File: aptis_{kind}_mock.html\n"
             "The complete interactive file will be sent to the channel only after your approval.",
             reply_markup=review_keyboard(draft_id),
         )
@@ -233,7 +233,7 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
             await bot.send_document(
                 chat_id=settings.channel_id,
                 document=file,
-                caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
+                caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
             )
         else:
             await send_long_message(bot, settings.channel_id, draft["content"])
