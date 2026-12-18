@@ -16,6 +16,7 @@ from app.database import (
 )
 from app.generator import generate_draft, generate_mock_html
 from app.mock_builder import attach_listening_audio
+from app.telegram_publisher import publish_quiz_post
 from app.storage import PostgresStorage
 
 dp = Dispatcher(storage=PostgresStorage())
@@ -347,6 +348,12 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
                 document=file,
                 caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
             )
+        elif draft["kind"] in {"vocabulary", "grammar", "vocabulary_mock"}:
+            quiz_count = await publish_quiz_post(bot, settings.channel_id, draft["content"])
+            await set_draft_status(draft_id, "publishing", "published")
+            await callback.message.edit_reply_markup(reply_markup=None)
+            await callback.answer(f"Published the post and {quiz_count} Telegram quiz questions.")
+            return
         else:
             await send_long_message(bot, settings.channel_id, draft["content"])
         await set_draft_status(draft_id, "publishing", "published")
