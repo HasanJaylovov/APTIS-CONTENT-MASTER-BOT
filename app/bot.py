@@ -16,7 +16,7 @@ from app.database import (
 )
 from app.generator import generate_draft, generate_mock_html
 from app.mock_builder import attach_listening_audio
-from app.telegram_publisher import publish_quiz_post
+from app.telegram_publisher import PartialTelegramPublishError, publish_quiz_post
 from app.storage import PostgresStorage
 
 dp = Dispatcher(storage=PostgresStorage())
@@ -359,6 +359,18 @@ async def approve_draft(callback: CallbackQuery, bot: Bot):
         await set_draft_status(draft_id, "publishing", "published")
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.answer("Published to the channel.")
+    except PartialTelegramPublishError as exc:
+        # Some channel messages are already live. Do not return this draft to
+        # pending, otherwise a second approval would duplicate those messages.
+        await set_draft_status(draft_id, "publishing", "partial")
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.answer(
+            f"⚠️ PARTIAL PUBLISH — draft {draft_id}\\n"
+            f"{exc.sent_count} Telegram message(s) were sent before the failure. "
+            "The draft has been locked to prevent duplicate posts. Check the channel "
+            "before deciding whether to publish the remaining questions manually."
+        )
+        await callback.answer("Partial publish; duplicate retry blocked.", show_alert=True)
     except Exception as exc:
         await set_draft_status(draft_id, "publishing", "pending")
         await callback.answer(f"Publish failed: {type(exc).__name__}", show_alert=True)
