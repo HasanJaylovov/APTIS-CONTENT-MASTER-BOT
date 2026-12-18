@@ -48,7 +48,7 @@ class TelegramPublisherTests(unittest.TestCase):
 
     def test_missing_answer_key_fails_closed(self):
         with self.assertRaises(ValueError):
-            parse_quiz_content("Post\\n### Practice Quiz\\n1. Question\\nA) One\\nB) Two")
+            parse_quiz_content("Post\n### Practice Quiz\n1. Question\nA) One\nB) Two")
 
 
 if __name__ == "__main__":
