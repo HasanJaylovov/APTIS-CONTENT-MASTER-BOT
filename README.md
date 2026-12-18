@@ -7,15 +7,23 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - Persistent SQLite draft storage (pending, publishing, published, rejected).
 - Approve, reject, and edit controls; edited drafts return to pending review.
 - Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
-- Scheduled drafts are sent to administrators for approval; they are never auto-published.
-- Telegram-safe plain-text publishing split into messages below the platform limit.
+- Scheduled vocabulary drafts go to administrators for approval; they are never auto-published.
+- Interactive, self-contained HTML mocks for Reading, Writing, and Speaking.
+- Approved HTML mocks are uploaded to the Telegram channel as downloadable .html files.
 - Original Aptis-style practice material; never represented as official, leaked, or guaranteed exam content.
 
-## Available bot commands
+## Bot commands
 - `/draft vocabulary`, `/draft reading`, `/draft writing`, `/draft speaking`, `/draft grammar`, `/draft vocabulary_mock`
-- `/schedule 09:00 18:00` — example only; choose your preferred two times. Uses `Asia/Tashkent` by default.
-- `/schedule_off` — disables automatic vocabulary drafts.
-- `/cancel` — cancels an active draft edit.
+- `/mock reading`, `/mock writing`, `/mock speaking` — generate interactive offline HTML files for admin review.
+- `/schedule HH:MM HH:MM` — configure two daily C1 vocabulary drafts in the configured timezone.
+- `/schedule_off` — disable automatic vocabulary drafts.
+- `/cancel` — cancel an active draft edit.
+
+## HTML mock features
+- Reading: passage, eight multiple-choice questions, timer, answer checking, explanations and score.
+- Writing: timed response editor, live word counter, assessment focus and revealable C1 sample answer.
+- Speaking: preparation/response timers, prompt, browser microphone recording (where supported), and revealable sample answer.
+- All content and scripts are embedded in the single HTML file. No external fonts, scripts, or TTS services are required.
 
 ## Setup
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
@@ -32,8 +40,13 @@ Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
 - `DATABASE_PATH`: SQLite file path; defaults to `data/aptis_content_bot.sqlite3`.
 
-## Content integrity
+## Content integrity and deployment
 Generated material is original educational practice inspired by publicly known Aptis task formats. It is not official Aptis content and is not copied from real exam papers. Nothing is published without an explicit administrator approval action.
 
-## Not yet implemented
-HTML mock builders/downloads, persistent FSM state for an edit in progress, and production deployment. Deployment and any paid hosting resources require separate explicit approval. For persistent storage in production, mount a persistent disk or use a managed database; the default SQLite file is local to the running instance.
+For production use, mount persistent storage or use a managed database. SQLite stored on an ephemeral instance filesystem can be lost during redeploy. The scheduler runs inside the bot process, so use exactly one worker instance unless a distributed scheduler/lock is added. Render deployment and any paid resources require separate explicit approval; none are created by this repository work. Aptis Master production is not modified.
+
+## Remaining work
+- Automated tests and runtime verification with Telegram/API credentials.
+- Admin web panel and richer per-post scheduling controls.
+- Listening mock builder and HTML export for Grammar/Vocabulary.
+- Persistent FSM storage for edits in progress.
