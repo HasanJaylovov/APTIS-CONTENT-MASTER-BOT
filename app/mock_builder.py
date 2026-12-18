@@ -6,7 +6,16 @@ def _safe_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 def build_mock_html(kind: str, payload: dict) -> str:
-    title = {"reading": "APTIS-STYLE READING MOCK", "writing": "APTIS-STYLE WRITING MOCK", "speaking": "APTIS-STYLE SPEAKING MOCK"}[kind]
+    titles = {
+        "reading": "APTIS-STYLE READING MOCK",
+        "writing": "APTIS-STYLE WRITING MOCK",
+        "speaking": "APTIS-STYLE SPEAKING MOCK",
+        "grammar": "APTIS-STYLE GRAMMAR MOCK",
+        "vocabulary": "APTIS-STYLE VOCABULARY MOCK",
+    }
+    if kind not in titles:
+        raise ValueError(f"Unsupported mock type: {kind}")
+    title = titles[kind]
     data = _safe_json(payload)
     common = """
 :root{color-scheme:light;--ink:#172033;--muted:#64748b;--line:#dbe3ee;--accent:#2855d9;--bg:#f4f7fb}
@@ -20,26 +29,29 @@ textarea{min-height:150px}label{display:block;margin:8px 0}.timer{font-size:22px
 footer{max-width:920px;margin:30px auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
 @media(max-width:600px){header{padding:20px}h1{font-size:20px}.card{padding:16px}}
 """
-    if kind == "reading":
+    if kind in {"reading", "grammar", "vocabulary"}:
         script = """
-const data=MOCK_DATA;let seconds=Number(data.time_minutes||35)*60,remaining=seconds,interval=null;
+const data=MOCK_DATA;let seconds=Number(data.time_minutes||25)*60,remaining=seconds,interval=null;
 const timer=document.getElementById('timer');function showTime(){timer.textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0')}
-document.getElementById('start').onclick=()=>{if(interval)return;interval=setInterval(()=>{remaining=Math.max(0,remaining-1);showTime();if(!remaining)clearInterval(interval)},1000)};
+document.getElementById('start').onclick=()=>{if(interval)return;interval=setInterval(()=>{remaining=Math.max(0,remaining-1);showTime();if(!remaining){clearInterval(interval);interval=null}},1000)};
 document.getElementById('pause').onclick=()=>{clearInterval(interval);interval=null};document.getElementById('reset').onclick=()=>{clearInterval(interval);interval=null;remaining=seconds;showTime()};
+if(data.passage){const p=document.getElementById('passage');p.textContent=data.passage}
 const root=document.getElementById('questions');data.questions.forEach((q,i)=>{const box=document.createElement('div');box.className='question';const p=document.createElement('p');p.textContent=(i+1)+'. '+q.question;box.append(p);q.options.forEach((o,j)=>{const lab=document.createElement('label');lab.className='option';const radio=document.createElement('input');radio.type='radio';radio.name='q'+i;radio.value=String(j);radio.style.width='auto';lab.append(radio,document.createTextNode(' '+o));box.append(lab)});root.append(box)});
 document.getElementById('check').onclick=()=>{let score=0;const review=document.getElementById('review');review.replaceChildren();data.questions.forEach((q,i)=>{const chosen=document.querySelector('input[name=q'+i+']:checked');const ok=chosen&&Number(chosen.value)===Number(q.answer);if(ok)score++;const p=document.createElement('p');p.textContent=(i+1)+'. '+(ok?'Correct':'Incorrect')+' — Answer: '+q.options[q.answer]+(q.explanation?' | '+q.explanation:'');review.append(p)});const total=document.createElement('h3');total.textContent='Your score: '+score+'/'+data.questions.length;review.prepend(total)};
 showTime();
 """
         body = """
-<section class="card"><span class="pill">Timed practice</span><p class="timer" id="timer">35:00</p><button id="start">Start</button><button class="secondary" id="pause">Pause</button><button class="secondary" id="reset">Reset</button></section>
-<section class="card"><h2>Reading text</h2><div id="passage"></div></section><section class="card"><h2>Questions</h2><div id="questions"></div><button id="check">Check answers</button><div id="review"></div></section>
+<section class="card"><span class="pill">Timed practice</span><p class="timer" id="timer">25:00</p><button id="start">Start</button><button class="secondary" id="pause">Pause</button><button class="secondary" id="reset">Reset</button></section>
+<section class="card" id="passage-card"><h2>Reading text</h2><div id="passage"></div></section><section class="card"><h2>Questions</h2><div id="questions"></div><button id="check">Check answers</button><div id="review"></div></section>
 """
-        init = "const p=document.getElementById('passage');p.textContent=data.passage;"
+        if kind != "reading":
+            body = body.replace('<section class="card" id="passage-card"><h2>Reading text</h2><div id="passage"></div></section>', "")
+        init = ""
     elif kind == "writing":
         script = """
 const data=MOCK_DATA;const area=document.getElementById('response'),count=document.getElementById('count');area.addEventListener('input',()=>{const n=area.value.trim()?area.value.trim().split(/\\s+/).length:0;count.textContent=n+' words'});
 let left=Number(data.time_minutes||50)*60,timer=null;const display=document.getElementById('timer');function paint(){display.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0')}
-document.getElementById('start').onclick=()=>{if(timer)return;timer=setInterval(()=>{left=Math.max(0,left-1);paint();if(!left)clearInterval(timer)},1000)};document.getElementById('pause').onclick=()=>{clearInterval(timer);timer=null};document.getElementById('reset').onclick=()=>{clearInterval(timer);timer=null;left=Number(data.time_minutes||50)*60;paint()};
+document.getElementById('start').onclick=()=>{if(timer)return;timer=setInterval(()=>{left=Math.max(0,left-1);paint();if(!left){clearInterval(timer);timer=null}},1000)};document.getElementById('pause').onclick=()=>{clearInterval(timer);timer=null};document.getElementById('reset').onclick=()=>{clearInterval(timer);timer=null;left=Number(data.time_minutes||50)*60;paint()};
 document.getElementById('task').textContent=data.task;document.getElementById('criteria').textContent=(data.criteria||[]).join(' • ');document.getElementById('model').textContent=data.model_answer||'No model answer provided.';
 paint();
 """
