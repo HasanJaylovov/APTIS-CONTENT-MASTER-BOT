@@ -56,14 +56,46 @@ async def create_and_notify_scheduled_content(bot: Bot, kind: str, label: str) -
     content = await generate_draft(kind)
     draft_id = uuid.uuid4().hex[:12]
     await create_draft(draft_id, kind, content)
-    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
+    if not await set_draft_status(draft_id, "pending", "publishing"):
+        raise RuntimeError(f"Could not lock scheduled draft {draft_id} for publishing.")
+
+    try:
+        if kind in {"vocabulary", "reading", "grammar", "vocabulary_mock"}:
+            quiz_count = await publish_quiz_post(bot, settings.channel_id, content)
+            publish_summary = f"Post + {quiz_count} Telegram quiz questions"
+        else:
+            await send_long_message(bot, settings.channel_id, content)
+            publish_summary = "Text post"
+        await set_draft_status(draft_id, "publishing", "published")
+    except PartialTelegramPublishError as exc:
+        await set_draft_status(draft_id, "publishing", "partial")
+        for admin_id in settings.admins:
+            try:
+                await bot.send_message(
+                    admin_id,
+                    f"⚠️ PARTIAL AUTO-PUBLISH — {label.upper()}\nDraft: {draft_id}\n"
+                    f"{exc.sent_count} Telegram message(s) were sent before an error. "
+                    "The draft is locked to prevent duplicate retries. Check the test channel.",
+                )
+            except Exception:
+                pass
+        raise
+    except Exception:
+        await set_draft_status(draft_id, "publishing", "failed")
+        raise
+
+    preview = content if len(content) <= 2500 else content[:2500] + "\n\n[Preview shortened.]"
     for admin_id in settings.admins:
-        await bot.send_message(
-            admin_id,
-            f"🗓 SCHEDULED CONTENT — {label.upper()}\nID: {draft_id}\n\n{preview}\n\n"
-            "This post will not be published until you approve it.",
-            reply_markup=review_keyboard(draft_id),
-        )
+        try:
+            await bot.send_message(
+                admin_id,
+                f"✅ AUTO-PUBLISHED — {label.upper()}\nDraft: {draft_id}\n"
+                f"Channel: {settings.channel_id}\nResult: {publish_summary}\n\n{preview}",
+            )
+        except Exception:
+            # Channel publication is already complete; an admin-notification
+            # failure must not cause the scheduled slot to be published twice.
+            pass
 
 @dp.message(Command("start"))
 async def start(message: Message, state: FSMContext):
