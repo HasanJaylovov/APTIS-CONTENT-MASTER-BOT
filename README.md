@@ -1,60 +1,72 @@
 # APTIS Content Master Bot
 
-Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master**.
+Production-oriented Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master**.
 
-## Current MVP
-- Admin-only draft generation and review.
-- Authenticated, read-only FastAPI monitoring panel for draft history and daily vocabulary schedule settings. All content review and approval happens in Telegram.
-- Persistent SQLite draft storage (pending, publishing, published, rejected).
-- Telegram inline buttons for approving or rejecting drafts; text editing is performed in the Telegram bot.
-- HTML mock files are sent to the requesting administrator for download and inspection before approval.
-- HTML mock drafts cannot be edited as plain text; regenerate a mock or reject it.
-- Two configurable daily C1 vocabulary draft jobs. They are disabled until an admin sets times.
-- Scheduled vocabulary drafts go to administrators for approval; they are never auto-published.
-- Self-contained interactive HTML mocks for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
-- Approved HTML mocks are uploaded to the Telegram channel as downloadable .html files.
+## Telegram-first approval
 
-## Bot commands
-- `/draft vocabulary`, `/draft reading`, `/draft writing`, `/draft speaking`, `/draft grammar`, `/draft vocabulary_mock`
-- `/mock reading`, `/mock writing`, `/mock speaking`, `/mock grammar`, `/mock vocabulary`
-- `/mock listening` — generate 17 C1 listening questions, then upload the matching MP3 (up to 14 MB); the bot embeds it into the HTML file.
-- `/schedule HH:MM HH:MM` — configure two daily C1 vocabulary drafts in the configured timezone.
-- `/schedule_off` — disable automatic drafts.
-- `/pending` — list the latest pending drafts after a bot restart or missed notification.
-- `/review DRAFT_ID` — reopen a pending draft and its approval controls.
-- `/cancel` — cancel an active text-draft edit or Listening MP3 upload.
+- Every generated draft is stored in SQLite and sent to configured Telegram administrator(s).
+- Admins review, edit, approve, or reject drafts directly in Telegram.
+- Approval is performed only with the Telegram inline **Approve & publish** button.
+- Rejected and pending drafts are never published.
+- The optional web dashboard is monitoring-only: it shows content history and schedule settings. It does not approve, edit, reject, or publish content.
+- Channel publishing requires the bot to be an administrator in the target channel with permission to post.
 
-## HTML mock features
-- Reading: passage, multiple-choice questions, timer, answer checking, explanations and score.
-- Writing: timed response editor, live word counter, assessment focus and revealable C1 sample answer.
-- Speaking: preparation/response timers, prompt, browser microphone recording (where supported), and revealable sample answer.
-- Grammar/Vocabulary: 15 C1-level MCQs, countdown timer, answer checking, explanations and score.
-- Listening: 17 original C1 questions, an MP3 embedded directly into the HTML file, audio controls, countdown timer, answer checking, explanations, score, and a revealable transcript.
-- All content and scripts are embedded in each single HTML file. No external fonts, scripts, or TTS services are required.
+## Content workflow
 
-## Setup
+- Two daily C1 vocabulary drafts, each containing six items (12 vocabulary items per day).
+- Original Aptis-style practice material for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
+- Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
+- Content must not be described as official, leaked, or guaranteed exam content.
+
+## Local setup
+
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
 2. Add the bot to the target channel as an administrator with permission to post.
-3. Copy `.env.example` to `.env` and fill in the values.
+3. Copy `.env.example` to `.env` and set all required variables.
 4. Install Python 3.11+ and dependencies: `pip install -r requirements.txt`.
-5. Run the Telegram bot: `python -m app`.
-6. To run the optional monitoring web panel, set `ADMIN_PANEL_USERNAME` and a strong `ADMIN_PANEL_PASSWORD`, then run `python -m app.admin_panel`. It displays draft history and schedule settings only. Review, edit, approve and reject content through the Telegram bot.
+5. Run: `python -m app`.
 
-## Environment
-- `TELEGRAM_BOT_TOKEN`: secret from BotFather; do not commit it.
-- `ADMIN_USER_IDS`: comma-separated Telegram numeric user IDs.
-- `CHANNEL_ID`: channel username or numeric chat ID.
-- `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`: generation provider settings.
+## Required environment variables
+
+- `TELEGRAM_BOT_TOKEN`: BotFather token. Keep it secret; never commit it.
+- `ADMIN_USER_IDS`: comma-separated numeric Telegram user IDs allowed to review drafts.
+- `CHANNEL_ID`: target channel username (for example `@APTIS_FOR_TEACHERSS`) or numeric chat ID.
+- `OPENAI_API_KEY`: API key for the configured OpenAI-compatible generation endpoint.
+- `OPENAI_MODEL`: model identifier supported by the selected endpoint.
+- `OPENAI_BASE_URL`: optional; defaults to the OpenAI API.
 - `TIMEZONE`: defaults to `Asia/Tashkent`.
-- `DATABASE_PATH`: SQLite file path; defaults to `data/aptis_content_bot.sqlite3`.
-- `ADMIN_PANEL_USERNAME` and `ADMIN_PANEL_PASSWORD`: separate credentials for the web admin panel. Keep the panel behind HTTPS; do not expose it over plain HTTP.
+- `DATABASE_PATH`: defaults to `data/aptis_content_bot.sqlite3`.
 
-## Content integrity and deployment
-Generated material is original educational practice inspired by publicly known Aptis task formats. It is not official Aptis content and is not copied from real exam papers. Nothing is published without an explicit administrator approval action.
+## Render production deployment
 
-For production use, mount persistent storage or use a managed database. SQLite stored on an ephemeral instance filesystem can be lost during redeploy. The scheduler runs inside the bot process, so use exactly one worker instance unless a distributed scheduler/lock is added. Render deployment and any paid resources require separate explicit approval; none are created by this repository work. Aptis Master production is not modified.
+The repository includes `render.yaml` for a persistent Python Background Worker in Oregon.
 
-## Remaining work
-- Admin MP3 upload and self-contained Listening HTML mock builder are implemented; runtime verification with a real Telegram upload remains pending.
-- Automated tests and runtime verification with Telegram/API credentials.
-- Admin panel statistics, daily publishing reports, audit history, and persistent FSM state for edits in progress.
+1. Connect the GitHub repository to Render and create a Blueprint using `render.yaml` on branch `feature/persistent-review-workflow`.
+2. Review the proposed worker and persistent disk plan before applying it. The worker uses the Starter plan; Render charges according to the current workspace pricing.
+3. Set `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, and `OPENAI_API_KEY` as secret environment variables in Render. Do not paste secrets into GitHub or chat.
+4. Confirm `CHANNEL_ID` is the intended channel and that the bot has channel-posting permission.
+5. Deploy and inspect worker logs. The bot should report successful Telegram polling; test draft generation and approval with an admin account before announcing production readiness.
+
+The worker mounts a 1 GB persistent disk at `/var/data` and stores SQLite at `/var/data/aptis_content_bot.sqlite3`, so drafts and schedule settings survive worker restarts and deploys.
+
+## Scheduling
+
+Use `/schedule HH:MM HH:MM` in Telegram to configure two daily vocabulary draft times (Tashkent time), or `/schedule_off` to disable them. Scheduled drafts are sent to admins and are never auto-published.
+
+## Admin commands
+
+- `/start`
+- `/draft vocabulary|reading|writing|speaking|grammar|vocabulary_mock`
+- `/mock reading|writing|speaking|grammar|vocabulary|listening`
+- `/pending`
+- `/review DRAFT_ID`
+- `/schedule HH:MM HH:MM`
+- `/schedule_off`
+
+## Security and operational notes
+
+- Only Telegram IDs listed in `ADMIN_USER_IDS` can manage drafts.
+- Keep the bot token and API key in Render secret environment variables.
+- Never publish content without an explicit Telegram admin approval.
+- SQLite requires the persistent disk to remain attached to this single worker instance.
+- The first production deployment is not considered verified until Telegram polling, generation, draft review, publication, and restart persistence have all been tested.
