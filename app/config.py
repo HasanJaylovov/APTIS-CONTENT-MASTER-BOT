@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str
     timezone: str = "Asia/Tashkent"
+    database_path: str = "data/aptis_content_bot.sqlite3"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
