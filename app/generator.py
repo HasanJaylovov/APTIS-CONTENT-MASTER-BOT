@@ -1,5 +1,7 @@
+import json
 from openai import AsyncOpenAI
 from app.config import settings
+from app.mock_builder import build_mock_html
 
 client = AsyncOpenAI(api_key=settings.openai_api_key, base_url=settings.openai_base_url)
 
@@ -10,6 +12,36 @@ Never claim content is official, reproduced, leaked, or guaranteed to appear in 
 Use accurate British English where appropriate. Include clear answer keys and concise
 pedagogical explanations for objective questions. Return polished Telegram-ready text.
 """
+
+MOCK_PROMPTS = {
+    "reading": """Return ONLY valid JSON, no markdown fences, with this schema:
+{"time_minutes":35,"passage":"original 450-600 word passage","questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0,"explanation":"..."}]}
+Create 8 varied C1-level comprehension questions based only on the passage. Each answer is an integer 0-3. Passage and questions must be original.""",
+    "writing": """Return ONLY valid JSON, no markdown fences, with this schema:
+{"time_minutes":50,"task":"A realistic multi-part Aptis-style writing prompt with clear audience and purpose","criteria":["task fulfilment","cohesion","lexical range","grammatical accuracy"],"model_answer":"A strong original C1 sample answer of suitable length."}
+Create one coherent writing task. Do not claim the prompt is official.""",
+    "speaking": """Return ONLY valid JSON, no markdown fences, with this schema:
+{"preparation_seconds":60,"response_seconds":90,"prompt":"A clear C1-level speaking prompt with 2-3 guiding points","sample_answer":"A natural spoken-style C1 sample answer."}
+Create one original Aptis-style speaking task. Do not claim the prompt is official."""
+}
+
+async def _complete(prompt: str, json_mode: bool = False) -> str:
+    kwargs = {}
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    response = await client.chat.completions.create(
+        model=settings.openai_model,
+        temperature=0.7,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        **kwargs,
+    )
+    content = response.choices[0].message.content
+    if not content:
+        raise RuntimeError("The content model returned an empty draft.")
+    return content.strip()
 
 async def generate_draft(kind: str) -> str:
     prompts = {
@@ -27,15 +59,27 @@ async def generate_draft(kind: str) -> str:
     }
     if kind not in prompts:
         raise ValueError(f"Unsupported content type: {kind}")
-    response = await client.chat.completions.create(
-        model=settings.openai_model,
-        temperature=0.7,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompts[kind]},
-        ],
-    )
-    content = response.choices[0].message.content
-    if not content:
-        raise RuntimeError("The content model returned an empty draft.")
-    return content.strip()
+    return await _complete(prompts[kind])
+
+async def generate_mock_html(kind: str) -> str:
+    if kind not in MOCK_PROMPTS:
+        raise ValueError(f"Unsupported mock type: {kind}")
+    raw = await _complete(MOCK_PROMPTS[kind], json_mode=True)
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("The model returned invalid mock JSON.") from exc
+    if kind == "reading":
+        questions = payload.get("questions")
+        if not isinstance(payload.get("passage"), str) or not isinstance(questions, list) or len(questions) < 5:
+            raise RuntimeError("Reading mock did not meet the minimum content requirements.")
+        for question in questions:
+            if not isinstance(question.get("options"), list) or len(question["options"]) != 4 or question.get("answer") not in range(4):
+                raise RuntimeError("Reading mock contains an invalid multiple-choice question.")
+    elif kind == "writing":
+        if not all(isinstance(payload.get(key), str) and payload[key].strip() for key in ("task", "model_answer")):
+            raise RuntimeError("Writing mock is missing its task or sample answer.")
+    elif kind == "speaking":
+        if not all(isinstance(payload.get(key), str) and payload[key].strip() for key in ("prompt", "sample_answer")):
+            raise RuntimeError("Speaking mock is missing its prompt or sample answer.")
+    return build_mock_html(kind, payload)
