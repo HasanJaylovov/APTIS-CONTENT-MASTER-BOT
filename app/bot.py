@@ -1,41 +1,153 @@
+import uuid
+from io import BytesIO
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-from aiogram.enums import ParseMode
-from aiogram.client.default import DefaultBotProperties
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, BufferedInputFile
 
 from app.config import settings
-from app.generator import generate_draft
+from app.database import (
+    init_db, close_db, create_draft, get_draft, update_draft, set_draft_status,
+    get_setting, set_setting, list_pending_drafts, get_runtime, set_runtime,
+)
+from app.generator import generate_draft, generate_mock_html
+from app.mock_builder import attach_listening_audio
+from app.storage import PostgresStorage
 
-dp = Dispatcher()
-# In-memory draft store is sufficient for the first local smoke test.
-# Persistent storage will be added before production deployment.
-drafts: dict[str, str] = {}
+dp = Dispatcher(storage=PostgresStorage())
+
+class DraftEdit(StatesGroup):
+    waiting_for_content = State()
+
+class ListeningUpload(StatesGroup):
+    waiting_for_audio = State()
 
 def is_admin(user_id: int) -> bool:
     return user_id in settings.admins
 
-def review_keyboard(draft_id: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
+def review_keyboard(draft_id: str, editable: bool = True) -> InlineKeyboardMarkup:
+    rows = [[
         InlineKeyboardButton(text="✅ Approve & publish", callback_data=f"approve:{draft_id}"),
         InlineKeyboardButton(text="🗑 Reject", callback_data=f"reject:{draft_id}"),
-    ]])
+    ]]
+    if editable:
+        rows.append([InlineKeyboardButton(text="✏️ Edit draft", callback_data=f"edit:{draft_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+async def send_long_message(bot: Bot, chat_id: int | str, content: str) -> None:
+    for chunk_start in range(0, max(len(content), 1), 3900):
+        await bot.send_message(chat_id=chat_id, text=content[chunk_start:chunk_start + 3900])
+
+async def create_and_notify_vocabulary(bot: Bot) -> None:
+    content = await generate_draft("vocabulary")
+    draft_id = uuid.uuid4().hex[:12]
+    await create_draft(draft_id, "vocabulary", content)
+    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
+    for admin_id in settings.admins:
+        await bot.send_message(
+            admin_id,
+            f"🗓 SCHEDULED C1 VOCABULARY DRAFT\nID: {draft_id}\n\n{preview}\n\n"
+            "Scheduled content is not published until you approve it.",
+            reply_markup=review_keyboard(draft_id),
+        )
 
 @dp.message(Command("start"))
-async def start(message: Message):
+async def start(message: Message, state: FSMContext):
+    await state.clear()
     if not message.from_user or not is_admin(message.from_user.id):
         await message.answer("APTIS Content Master Bot. Draft review is restricted to administrators.")
         return
+    current = await get_setting("vocabulary_schedule")
+    schedule_text = ", ".join(current.split(",")) if current else "not configured"
     await message.answer(
         "APTIS Content Master Bot is ready.\n\n"
-        "Commands:\n"
-        "/draft vocabulary — 6 C1 words + quiz\n"
-        "/draft reading\n/draft writing\n/draft speaking\n"
-        "/draft grammar\n/draft vocabulary_mock"
+        "Draft commands:\n/draft vocabulary\n/draft reading\n/draft writing\n"
+        "/draft speaking\n/draft grammar\n/draft vocabulary_mock\n/mock reading\n/mock writing\n/mock speaking\n/mock grammar\n/mock vocabulary\n/mock listening (then upload the MP3)\n/pending\n/review DRAFT_ID\n\n"
+        "Schedule commands:\n/schedule 09:00 18:00 — set two daily C1 vocabulary batches\n"
+        "/schedule_off — disable automatic drafts\n"
+        f"Current schedule: {schedule_text} ({settings.timezone})."
     )
 
+@dp.message(Command("schedule"))
+async def configure_schedule(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer("Format: /schedule HH:MM HH:MM (24-hour local time)")
+        return
+    times = parts[1:]
+    try:
+        parsed = [datetime.strptime(value, "%H:%M") for value in times]
+    except ValueError:
+        await message.answer("Time format is invalid. Example: /schedule 09:00 18:00")
+        return
+    if times[0] == times[1]:
+        await message.answer("Choose two different times.")
+        return
+    times = [value.strftime("%H:%M") for value in parsed]
+    await set_setting("vocabulary_schedule", ",".join(times))
+    await message.answer(
+        f"✅ Two daily C1 vocabulary drafts scheduled at {times[0]} and {times[1]} "
+        f"({settings.timezone}). Each draft goes to admins for approval first."
+    )
+
+@dp.message(Command("schedule_off"))
+async def disable_schedule(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    await set_setting("vocabulary_schedule", "")
+    await message.answer("Automatic vocabulary drafts disabled.")
+
+
+@dp.message(Command("pending"))
+async def list_pending_handler(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    drafts = await list_pending_drafts()
+    if not drafts:
+        await message.answer("There are no pending drafts.")
+        return
+    lines = ["🗂 PENDING DRAFTS"]
+    for item in drafts:
+        lines.append(f"• {item['id']} — {item['kind']} — {item['created_at'][:16]}")
+    lines.append("\nUse /review DRAFT_ID to reopen a draft for review.")
+    await message.answer("\n".join(lines))
+
+@dp.message(Command("review"))
+async def review_existing_handler(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Use: /review DRAFT_ID")
+        return
+    draft_id = parts[1].strip()
+    draft = await get_draft(draft_id)
+    if not draft or draft["status"] != "pending":
+        await message.answer("Pending draft not found.")
+        return
+    if draft["kind"].startswith("mock_"):
+        mock_type = draft["kind"].removeprefix("mock_")
+        file = BufferedInputFile(draft["content"].encode("utf-8"), filename=f"aptis_{mock_type}_mock.html")
+        await message.answer_document(
+            document=file,
+            caption=f"🧩 PENDING MOCK — {mock_type.upper()}\nID: {draft_id}",
+            reply_markup=review_keyboard(draft_id, editable=False),
+        )
+    else:
+        preview = draft["content"] if len(draft["content"]) <= 3300 else draft["content"][:3300] + "\n\n[Preview shortened.]"
+        await message.answer(
+            f"📝 PENDING DRAFT — {draft['kind'].upper()}\nID: {draft_id}\n\n{preview}",
+            reply_markup=review_keyboard(draft_id),
+        )
+
 @dp.message(Command("draft"))
-async def create_draft(message: Message):
+async def create_draft_handler(message: Message):
     if not message.from_user or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split(maxsplit=1)
@@ -46,11 +158,11 @@ async def create_draft(message: Message):
     status = await message.answer("⏳ Generating a draft for your review…")
     try:
         content = await generate_draft(kind)
-        draft_id = str(status.message_id)
-        drafts[draft_id] = content
-        # Send as plain text to avoid model-generated HTML breaking Telegram markup.
+        draft_id = uuid.uuid4().hex[:12]
+        await create_draft(draft_id, kind, content)
+        preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened; full draft will be published.]"
         await message.answer(
-            f"📝 DRAFT — {kind.upper()}\n\n{content}\n\n"
+            f"📝 DRAFT — {kind.upper()}\nID: {draft_id}\n\n{preview}\n\n"
             "Nothing is published until you approve it.",
             reply_markup=review_keyboard(draft_id),
         )
@@ -58,22 +170,190 @@ async def create_draft(message: Message):
     except Exception as exc:
         await status.edit_text(f"Draft generation failed: {type(exc).__name__}: {exc}")
 
+@dp.message(Command("mock"))
+async def create_mock_handler(message: Message, state: FSMContext):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    supported = {"reading", "writing", "speaking", "grammar", "vocabulary", "listening"}
+    if len(parts) != 2 or parts[1].strip().lower() not in supported:
+        await message.answer("Use: /mock reading | writing | speaking | grammar | vocabulary | listening")
+        return
+    kind = parts[1].strip().lower()
+    status = await message.answer("⏳ Building your interactive HTML mock…")
+    try:
+        html_content = await generate_mock_html(kind)
+        if kind == "listening":
+            await state.set_state(ListeningUpload.waiting_for_audio)
+            await state.update_data(html_content=html_content)
+            await status.delete()
+            await message.answer(
+                "🎧 Listening questions are ready (17 questions). Now upload the matching MP3 "
+                "as an audio file or document. The MP3 will be embedded inside the HTML, so "
+                "students will not need an external audio link. Maximum file size: 14 MB. "
+                "Use /cancel to stop."
+            )
+            return
+        draft_id = uuid.uuid4().hex[:12]
+        await create_draft(draft_id, f"mock_{kind}", html_content)
+        file = BufferedInputFile(
+            html_content.encode("utf-8"),
+            filename=f"aptis_{kind}_mock.html",
+        )
+        await message.answer_document(
+            document=file,
+            caption=(
+                f"🧩 ADMIN PREVIEW — {kind.upper()}\n"
+                f"Draft ID: {draft_id}\n"
+                "Download and open this HTML file to inspect the complete mock. "
+                "It will reach the channel only after you approve it."
+            ),
+            reply_markup=review_keyboard(draft_id, editable=False),
+        )
+        await status.delete()
+    except Exception as exc:
+        await status.edit_text(f"Mock generation failed: {type(exc).__name__}: {exc}")
+
+@dp.message(Command("cancel"), ListeningUpload.waiting_for_audio)
+async def cancel_listening_upload(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer("Listening mock creation cancelled. No draft was saved.")
+
+@dp.message(ListeningUpload.waiting_for_audio)
+async def receive_listening_audio(message: Message, bot: Bot, state: FSMContext):
+    if not message.from_user or not is_admin(message.from_user.id):
+        await state.clear()
+        return
+
+    media = message.audio or message.document
+    if not media:
+        await message.answer("Please upload the matching MP3 as an audio file or document, or use /cancel.")
+        return
+    file_name = (getattr(media, "file_name", None) or "").lower()
+    mime_type = getattr(media, "mime_type", None)
+    if not (file_name.endswith(".mp3") or mime_type == "audio/mpeg"):
+        await message.answer("Only MP3 audio is accepted for this Listening mock. Please upload a .mp3 file.")
+        return
+    if mime_type not in (None, "audio/mpeg", "application/octet-stream"):
+        await message.answer("The file must be an MP3 audio file (audio/mpeg).")
+        return
+    if media.file_size and media.file_size > 14 * 1024 * 1024:
+        await message.answer("The MP3 is larger than 14 MB. Compress it and upload it again.")
+        return
+
+    status = await message.answer("⏳ Embedding MP3 audio into the self-contained HTML mock…")
+    try:
+        data = await state.get_data()
+        html_content = data.get("html_content")
+        if not html_content:
+            await state.clear()
+            await status.edit_text("Listening draft session expired. Please run /mock listening again.")
+            return
+        telegram_file = await bot.get_file(media.file_id)
+        if not telegram_file.file_path:
+            raise RuntimeError("Telegram did not return a downloadable file path.")
+        audio_buffer = BytesIO()
+        await bot.download_file(telegram_file.file_path, destination=audio_buffer)
+        audio_bytes = audio_buffer.getvalue()
+        if len(audio_bytes) > 14 * 1024 * 1024:
+            raise RuntimeError("The downloaded MP3 exceeds the 14 MB limit.")
+        html_content = attach_listening_audio(html_content, audio_bytes, "audio/mpeg")
+
+        draft_id = uuid.uuid4().hex[:12]
+        await create_draft(draft_id, "mock_listening", html_content)
+        html_file = BufferedInputFile(
+            html_content.encode("utf-8"),
+            filename="aptis_listening_mock.html",
+        )
+        await message.answer_document(
+            document=html_file,
+            caption=(
+                "🧩 ADMIN PREVIEW — LISTENING\n"
+                f"Draft ID: {draft_id}\n"
+                "The MP3 is embedded in this HTML file. Download and open it to test audio, "
+                "questions, timer and answer checking. It will be published only after approval."
+            ),
+            reply_markup=review_keyboard(draft_id, editable=False),
+        )
+        await state.clear()
+        await status.delete()
+    except Exception as exc:
+        await status.edit_text(f"Listening mock build failed: {type(exc).__name__}: {exc}")
+
+@dp.callback_query(F.data.startswith("edit:"))
+async def begin_edit(callback: CallbackQuery, state: FSMContext):
+    if not callback.from_user or not is_admin(callback.from_user.id):
+        await callback.answer("Not authorized.", show_alert=True)
+        return
+    draft_id = callback.data.split(":", 1)[1]
+    draft = await get_draft(draft_id)
+    if not draft or draft["status"] != "pending":
+        await callback.answer("Pending draft not found.", show_alert=True)
+        return
+    await state.set_state(DraftEdit.waiting_for_content)
+    await state.update_data(draft_id=draft_id)
+    await callback.message.answer(
+        f"Send the complete replacement text for draft {draft_id} in your next message. Use /cancel to stop editing."
+    )
+    await callback.answer()
+
+@dp.message(Command("cancel"), DraftEdit.waiting_for_content)
+async def cancel_edit(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer("Editing cancelled.")
+
+@dp.message(DraftEdit.waiting_for_content)
+async def save_edit(message: Message, state: FSMContext):
+    if not message.from_user or not is_admin(message.from_user.id):
+        await state.clear()
+        return
+    content = (message.text or message.caption or "").strip()
+    if not content:
+        await message.answer("Please send the replacement as text.")
+        return
+    data = await state.get_data()
+    draft_id = data.get("draft_id")
+    if not draft_id or not await update_draft(draft_id, content):
+        await state.clear()
+        await message.answer("Draft could not be updated; it may no longer be pending.")
+        return
+    await state.clear()
+    draft = await get_draft(draft_id)
+    preview = content if len(content) <= 3300 else content[:3300] + "\n\n[Preview shortened.]"
+    await message.answer(
+        f"✏️ UPDATED DRAFT — {draft['kind'].upper()}\nID: {draft_id}\n\n{preview}",
+        reply_markup=review_keyboard(draft_id),
+    )
+
 @dp.callback_query(F.data.startswith("approve:"))
 async def approve_draft(callback: CallbackQuery, bot: Bot):
     if not callback.from_user or not is_admin(callback.from_user.id):
         await callback.answer("Not authorized.", show_alert=True)
         return
     draft_id = callback.data.split(":", 1)[1]
-    content = drafts.get(draft_id)
-    if not content:
-        await callback.answer("Draft not found; it may have expired.", show_alert=True)
+    draft = await get_draft(draft_id)
+    if not draft or draft["status"] != "pending":
+        await callback.answer("Draft not found or already processed.", show_alert=True)
+        return
+    if not await set_draft_status(draft_id, "pending", "publishing"):
+        await callback.answer("This draft is already being processed.", show_alert=True)
         return
     try:
-        await bot.send_message(chat_id=settings.channel_id, text=content)
-        drafts.pop(draft_id, None)
+        if draft["kind"].startswith("mock_"):
+            mock_type = draft["kind"].removeprefix("mock_")
+            file = BufferedInputFile(draft["content"].encode("utf-8"), filename=f"aptis_{mock_type}_mock.html")
+            await bot.send_document(
+                chat_id=settings.channel_id,
+                document=file,
+                caption=f"APTIS-STYLE {mock_type.upper()} PRACTICE MOCK\nOriginal learning material • Aptis Master × APTIS_FOR_TEACHERSS",
+            )
+        else:
+            await send_long_message(bot, settings.channel_id, draft["content"])
+        await set_draft_status(draft_id, "publishing", "published")
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.answer("Published to the channel.")
     except Exception as exc:
+        await set_draft_status(draft_id, "publishing", "pending")
         await callback.answer(f"Publish failed: {type(exc).__name__}", show_alert=True)
 
 @dp.callback_query(F.data.startswith("reject:"))
@@ -82,13 +362,53 @@ async def reject_draft(callback: CallbackQuery):
         await callback.answer("Not authorized.", show_alert=True)
         return
     draft_id = callback.data.split(":", 1)[1]
-    drafts.pop(draft_id, None)
+    if not await set_draft_status(draft_id, "pending", "rejected"):
+        await callback.answer("Draft not found or already processed.", show_alert=True)
+        return
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer("Draft rejected.")
 
+async def _run_due_vocabulary_jobs(bot: Bot) -> None:
+    schedule = await get_setting("vocabulary_schedule")
+    if not schedule:
+        return
+    now = datetime.now(ZoneInfo(settings.timezone))
+    today = now.date().isoformat()
+    for value in schedule.split(",")[:2]:
+        try:
+            hour, minute = map(int, value.split(":"))
+            scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        except (ValueError, TypeError):
+            continue
+        # Runs every 15 minutes during the configured daytime window.
+        # Only run a batch within 20 minutes of its scheduled time.
+        if scheduled <= now and (now - scheduled).total_seconds() <= 20 * 60:
+            key = f"vocabulary:{today}:{value}"
+            if await get_runtime(key):
+                continue
+            await create_and_notify_vocabulary(bot)
+            await set_runtime(key, "done")
+
+
 async def run():
-    bot = Bot(
-        token=settings.telegram_bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
-    await dp.start_polling(bot)
+    await init_db()
+    bot = Bot(token=settings.telegram_bot_token)
+    try:
+        # Each GitHub Actions run handles queued Telegram updates once, then exits.
+        await bot.delete_webhook(drop_pending_updates=False)
+        offset_value = await get_runtime("telegram_update_offset")
+        offset = int(offset_value) if offset_value else None
+        updates = await bot.get_updates(
+            offset=(offset + 1) if offset is not None else None,
+            timeout=0,
+            allowed_updates=dp.resolve_used_update_types(),
+        )
+        for update in updates:
+            await dp.feed_update(bot, update)
+            offset = update.update_id
+            await set_runtime("telegram_update_offset", str(offset))
+
+        await _run_due_vocabulary_jobs(bot)
+    finally:
+        await bot.session.close()
+        await close_db()

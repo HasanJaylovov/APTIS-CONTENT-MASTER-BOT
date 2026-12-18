@@ -1,32 +1,86 @@
 # APTIS Content Master Bot
 
-Private Telegram content workflow for **APTIS_FOR_TEACHERSS** and **Aptis Master**.
+Telegram-first content generation and approval bot for the **APTIS_FOR_TEACHERSS** channel.
 
-## MVP scope
-- Admin-reviewed drafts: generated content is sent to the administrator first.
-- Approve / reject controls before anything is published.
-- Daily C1 vocabulary batches (two batches, six items each).
-- Original Aptis-style practice material; never represented as official or leaked exam content.
-- Channel publishing only after approval.
-- Schedule and channel are configurable through environment variables initially; an admin settings UI is planned.
+## How it runs without a paid always-on server
 
-## Setup
+- GitHub Actions starts a short-lived worker on a schedule; there is no Render service.
+- Each run checks Telegram updates, processes admin button presses and exits.
+- Neon PostgreSQL stores drafts, settings, Telegram update offsets, and in-progress admin workflows.
+- The bot does not need to run 24/7. Admin actions may wait until the next scheduled run.
+- A GitHub Actions manual run is also available from the Actions tab.
+
+The private repository uses a daytime schedule of every 15 minutes from 07:00 to 19:00 Asia/Tashkent. Outside that window, queued Telegram actions are processed at the next scheduled run or by manually starting the workflow. GitHub Actions usage is subject to the private repository's included monthly runner-minute quota; monitor the repository's Actions billing/usage page.
+
+## Telegram-only approval
+
+- Every generated draft is sent to the configured Telegram administrator(s).
+- Admins review, edit, approve, or reject drafts directly in Telegram.
+- Only the inline **Approve & publish** button publishes content to the channel.
+- Rejected and pending drafts are never published.
+- The optional web dashboard is monitoring-only and has no approval, edit, reject, or publish controls.
+- The bot must be an administrator in the channel with permission to post.
+
+## Content workflow
+
+- Two daily C1 vocabulary drafts, each containing six items (12 vocabulary items per day).
+- Original Aptis-style practice material for Reading, Writing, Speaking, Grammar, Vocabulary, and Listening.
+- Listening mock creation accepts an MP3, embeds it into a standalone HTML file, and sends that file to the Telegram admin for review.
+- Content must not be described as official, reproduced, leaked, or guaranteed exam content.
+
+## AI provider: Google Gemini
+
+The bot uses Google's official Google Gen AI Python SDK and Gemini Developer API.
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Add it as the GitHub Actions secret `GEMINI_API_KEY`.
+3. The default model is `gemini-3.8-flash`; override it with the Actions variable `GEMINI_MODEL` if required.
+4. Free-tier access and quotas depend on the model and Google account. Check current limits before relying on automated generation.
+
+## Neon PostgreSQL
+
+A dedicated Neon project stores the bot's data. It is separate from Aptis Master and Teacher Hasan databases.
+
+Add the Neon connection string as the GitHub Actions secret `DATABASE_URL`. Use the direct connection string; the app enables TLS. Do not commit connection strings or paste credentials into chat.
+
+## GitHub Actions configuration
+
+In repository **Settings → Secrets and variables → Actions**, add these secrets:
+
+- `TELEGRAM_BOT_TOKEN`: token from @BotFather.
+- `ADMIN_USER_IDS`: comma-separated numeric Telegram user IDs.
+- `GEMINI_API_KEY`: Google AI Studio API key.
+- `DATABASE_URL`: Neon PostgreSQL connection string.
+
+Add these variables:
+
+- `CHANNEL_ID`: `@APTIS_FOR_TEACHERSS`.
+- `GEMINI_MODEL`: `gemini-3.8-flash` (optional; this is already the application default).
+
+The workflow is `.github/workflows/bot-scheduler.yml`. GitHub only activates scheduled workflows from the repository's default branch. This feature branch is still in Draft PR #1, so scheduled execution will not start until you explicitly approve merging it into `main`. After the merge, it can be started manually from **Actions → APTIS Content Bot — scheduled runner → Run workflow**.
+
+## Local setup
+
 1. Create a Telegram bot with [@BotFather](https://t.me/BotFather).
 2. Add the bot to the target channel as an administrator with permission to post.
-3. Copy `.env.example` to `.env` and fill in the values.
+3. Copy `.env.example` to `.env` and set the required variables.
 4. Install Python 3.11+ and dependencies: `pip install -r requirements.txt`.
 5. Run: `python -m app`.
 
-## Required environment
-- `TELEGRAM_BOT_TOKEN`: BotFather token. Keep it secret; never commit it.
-- `ADMIN_USER_IDS`: comma-separated Telegram numeric user IDs allowed to review drafts.
-- `CHANNEL_ID`: target channel username (for example `@APTIS_FOR_TEACHERSS`) or numeric chat ID.
-- `OPENAI_API_KEY`: API key for the configured OpenAI-compatible generation endpoint.
-- `OPENAI_BASE_URL` (optional): defaults to OpenAI API.
-- `OPENAI_MODEL`: model identifier.
+## Telegram commands
 
-## Safety and publishing
-The bot must not publish generated content without an explicit administrator approval callback. Draft generation must use original questions and explanations based on public Aptis task conventions. Do not use copyrighted or leaked exam materials.
+- `/start`
+- `/draft vocabulary|reading|writing|speaking|grammar|vocabulary_mock`
+- `/mock reading|writing|speaking|grammar|vocabulary|listening`
+- `/pending`
+- `/review DRAFT_ID`
+- `/schedule HH:MM HH:MM`
+- `/schedule_off`
 
-## Deployment
-The initial scaffold is designed for a persistent Python worker (for example, a Render Background Worker). Deployment and any paid hosting resources are separate steps and require explicit approval.
+## Security and readiness
+
+- Only IDs in `ADMIN_USER_IDS` can manage drafts.
+- Keep all tokens, API keys, and the database connection string in GitHub Actions secrets.
+- Telegram approval is required before channel publication.
+- The initial live test must verify Telegram update processing, Gemini generation, review/edit/approve/reject, channel publication, and persistence across separate workflow runs.
+- No Render deployment is required. Do not use the existing Aptis Master or Teacher Hasan database projects for this bot.
