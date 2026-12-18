@@ -93,7 +93,7 @@ def parse_quiz_content(content: str) -> tuple[str, list[QuizQuestion]]:
         question = _plain(" ".join(block["question_parts"]))
         if not question:
             raise ValueError(f"Question {number} has no question text.")
-        questions.append(QuizQuestion(question[:300], options[:10], answer))
+        questions.append(QuizQuestion(question[:300], options[:10], answer, explanation[:200]))
 
     if not questions:
         raise ValueError("No valid multiple-choice questions were found.")
